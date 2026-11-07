@@ -13,11 +13,13 @@ import {
   ChevronDown,
   Globe,
   Sparkles,
+  Volume2,
 } from "lucide-react";
 import { HarvestLogo } from "@/components/harvest-bridge/HarvestLogo";
 import { ThemeToggle } from "@/components/harvest-bridge/ThemeToggle";
 import { OtpVerificationDialog } from "@/components/harvest-bridge/OtpVerificationDialog";
 import { AuthSuccessDialog } from "@/components/harvest-bridge/AuthSuccessDialog";
+import { SpeakerButton } from "@/components/harvest-bridge/SpeakerButton";
 import { LANGUAGES, TRANSLATIONS } from "@/lib/translations";
 import {
   AuthMode,
@@ -71,6 +73,19 @@ const Index = () => {
   } | null>(null);
 
   const t = TRANSLATIONS[language];
+
+  // Language code for speech synthesis (map to BCP-47)
+  const speechLang = (() => {
+    switch (language) {
+      case "hi": return "hi-IN";
+      case "te": return "te-IN";
+      case "pa": return "pa-IN";
+      case "mr": return "mr-IN";
+      case "gu": return "gu-IN";
+      case "ta": return "ta-IN";
+      default: return "en-IN";
+    }
+  })();
 
   // Validation helpers
   const isValidEmail = (email: string) =>
@@ -264,18 +279,28 @@ const Index = () => {
 
         {/* Hero Central Messaging */}
         <div className="relative z-10 my-12 lg:my-0 space-y-6 max-w-lg">
-          <div className="space-y-1">
-            <h1 className="text-3xl sm:text-4xl xl:text-5xl font-extrabold tracking-tight text-white leading-tight">
-              {t.heroHeadline1}
-            </h1>
-            <h1 className="text-3xl sm:text-4xl xl:text-5xl font-extrabold tracking-tight text-white/95 leading-tight">
-              {t.heroHeadline2}
-            </h1>
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-1">
+              <h1 className="text-3xl sm:text-4xl xl:text-5xl font-extrabold tracking-tight text-white leading-tight">
+                {t.heroHeadline1}
+              </h1>
+              <h1 className="text-3xl sm:text-4xl xl:text-5xl font-extrabold tracking-tight text-white/95 leading-tight">
+                {t.heroHeadline2}
+              </h1>
+            </div>
+            <SpeakerButton
+              text={`${t.heroHeadline1} ${t.heroHeadline2}. ${t.heroSubtext}`}
+              lang={speechLang}
+              size="lg"
+              className="mt-1 self-start shadow-lg"
+            />
           </div>
 
-          <p className="text-emerald-100/90 text-base sm:text-lg leading-relaxed font-normal">
-            {t.heroSubtext}
-          </p>
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-emerald-100/90 text-base sm:text-lg leading-relaxed font-normal">
+              {t.heroSubtext}
+            </p>
+          </div>
 
           {/* Key Trust Highlights */}
           <div className="pt-4 grid grid-cols-2 gap-3 text-xs sm:text-sm text-emerald-100/80">
@@ -346,41 +371,63 @@ const Index = () => {
         <div className="w-full max-w-[480px] mx-auto my-auto bg-white dark:bg-zinc-900 border border-zinc-200/90 dark:border-zinc-800 rounded-3xl p-6 sm:p-9 shadow-xl shadow-emerald-950/[0.03] transition-all">
           {/* Card Header */}
           <div className="mb-6">
-            <p className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-[#1E5E3A] dark:text-emerald-400 mb-1.5">
-              {t.welcomeSub}
-            </p>
-            <h2 className="text-2xl sm:text-3xl font-extrabold text-zinc-900 dark:text-zinc-50 tracking-tight">
-              {authMode === "login" ? t.welcomeBack : "Join Harvest Bridge"}
-            </h2>
-            <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 mt-1">
+            <div className="flex items-center justify-between gap-2 mb-1.5">
+              <p className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-[#1E5E3A] dark:text-emerald-400">
+                {t.welcomeSub}
+              </p>
+              <SpeakerButton text={t.welcomeSub} lang={speechLang} size="sm" />
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-2xl sm:text-3xl font-extrabold text-zinc-900 dark:text-zinc-50 tracking-tight">
+                {authMode === "login" ? t.welcomeBack : "Join Harvest Bridge"}
+              </h2>
+              <SpeakerButton
+                text={authMode === "login" ? t.welcomeBack : "Join Harvest Bridge"}
+                lang={speechLang}
+                size="sm"
+              />
+            </div>
+            <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 mt-1 flex items-center justify-between gap-2">
               {authMode === "login" ? t.loginSubtext : t.joinSubtext}
+              <SpeakerButton
+                text={authMode === "login" ? t.loginSubtext : t.joinSubtext}
+                lang={speechLang}
+                size="sm"
+              />
             </p>
           </div>
 
           {/* Pill Tabs: [ Login ] [ Register ] */}
-          <div className="grid grid-cols-2 p-1 bg-[#EEF2EE] dark:bg-zinc-800/80 rounded-2xl mb-6 border border-zinc-200/60 dark:border-zinc-800">
-            <button
-              type="button"
-              onClick={() => setAuthMode("login")}
-              className={`py-2 text-sm font-bold rounded-xl transition-all duration-150 ${
-                authMode === "login"
-                  ? "bg-white dark:bg-zinc-900 text-[#1E5E3A] dark:text-emerald-400 shadow-xs"
-                  : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
-              }`}
-            >
-              {t.loginTab}
-            </button>
-            <button
-              type="button"
-              onClick={() => setAuthMode("register")}
-              className={`py-2 text-sm font-bold rounded-xl transition-all duration-150 ${
-                authMode === "register"
-                  ? "bg-white dark:bg-zinc-900 text-[#1E5E3A] dark:text-emerald-400 shadow-xs"
-                  : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
-              }`}
-            >
-              {t.registerTab}
-            </button>
+          <div className="flex items-center justify-between gap-2 mb-6">
+            <div className="grid grid-cols-2 p-1 bg-[#EEF2EE] dark:bg-zinc-800/80 rounded-2xl border border-zinc-200/60 dark:border-zinc-800">
+              <button
+                type="button"
+                onClick={() => setAuthMode("login")}
+                className={`py-2 text-sm font-bold rounded-xl transition-all duration-150 ${
+                  authMode === "login"
+                    ? "bg-white dark:bg-zinc-900 text-[#1E5E3A] dark:text-emerald-400 shadow-xs"
+                    : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
+                }`}
+              >
+                {t.loginTab}
+              </button>
+              <button
+                type="button"
+                onClick={() => setAuthMode("register")}
+                className={`py-2 text-sm font-bold rounded-xl transition-all duration-150 ${
+                  authMode === "register"
+                    ? "bg-white dark:bg-zinc-900 text-[#1E5E3A] dark:text-emerald-400 shadow-xs"
+                    : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
+                }`}
+              >
+                {t.registerTab}
+              </button>
+            </div>
+            <SpeakerButton
+              text={authMode === "login" ? t.loginTab : t.registerTab}
+              lang={speechLang}
+              size="sm"
+            />
           </div>
 
           {/* ================= LOGIN FORM ================= */}
@@ -388,9 +435,12 @@ const Index = () => {
             <form onSubmit={handleLoginSubmit} className="space-y-4">
               {/* Method Selector: Email vs Mobile */}
               <div className="space-y-2">
-                <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                  {t.receiveOtpThrough}
-                </label>
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                    {t.receiveOtpThrough}
+                  </label>
+                  <SpeakerButton text={t.receiveOtpThrough} lang={speechLang} size="sm" />
+                </div>
                 <div className="grid grid-cols-2 gap-3">
                   <button
                     type="button"
@@ -424,9 +474,12 @@ const Index = () => {
               {loginMethod === "email" ? (
                 <>
                   <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                      {t.emailLabel}
-                    </label>
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                        {t.emailLabel}
+                      </label>
+                      <SpeakerButton text={t.emailLabel} lang={speechLang} size="sm" />
+                    </div>
                     <div className="relative">
                       <input
                         type="email"
@@ -440,10 +493,13 @@ const Index = () => {
                   </div>
 
                   <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                        {t.passwordLabel}
-                      </label>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                          {t.passwordLabel}
+                        </label>
+                        <SpeakerButton text={t.passwordLabel} lang={speechLang} size="sm" />
+                      </div>
                       <button
                         type="button"
                         onClick={() =>
@@ -479,23 +535,27 @@ const Index = () => {
                   </div>
 
                   {/* GREEN LOGIN BUTTON */}
-                  <div className="pt-2">
+                  <div className="pt-2 flex items-center justify-between gap-2">
                     <Button
                       type="submit"
-                      className="w-full h-12 rounded-xl bg-[#1E5E3A] hover:bg-[#164c2d] active:scale-[0.99] text-white font-bold text-sm sm:text-base shadow-sm transition-all flex items-center justify-center gap-2"
+                      className="flex-1 h-12 rounded-xl bg-[#1E5E3A] hover:bg-[#164c2d] active:scale-[0.99] text-white font-bold text-sm sm:text-base shadow-sm transition-all flex items-center justify-center gap-2"
                     >
                       <span>{t.btnLogin}</span>
                       <ArrowRight className="w-4 h-4 stroke-[2.5]" />
                     </Button>
+                    <SpeakerButton text={t.btnLogin} lang={speechLang} size="sm" />
                   </div>
                 </>
               ) : (
                 /* MOBILE METHOD: Mobile Number -> "Get OTP →" */
                 <>
                   <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                      {t.mobileLabel}
-                    </label>
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                        {t.mobileLabel}
+                      </label>
+                      <SpeakerButton text={t.mobileLabel} lang={speechLang} size="sm" />
+                    </div>
                     <div className="flex rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 overflow-hidden focus-within:ring-2 focus-within:ring-[#1E5E3A] dark:focus-within:ring-emerald-500 transition-all">
                       <div className="px-3 py-2.5 bg-zinc-50 dark:bg-zinc-800/80 border-r border-zinc-200 dark:border-zinc-700 text-xs font-bold text-zinc-600 dark:text-zinc-300 flex items-center gap-1">
                         <span>🇮🇳</span>
@@ -519,14 +579,15 @@ const Index = () => {
                   </div>
 
                   {/* GREEN GET OTP BUTTON */}
-                  <div className="pt-2">
+                  <div className="pt-2 flex items-center justify-between gap-2">
                     <Button
                       type="submit"
-                      className="w-full h-12 rounded-xl bg-[#1E5E3A] hover:bg-[#164c2d] active:scale-[0.99] text-white font-bold text-sm sm:text-base shadow-sm transition-all flex items-center justify-center gap-2"
+                      className="flex-1 h-12 rounded-xl bg-[#1E5E3A] hover:bg-[#164c2d] active:scale-[0.99] text-white font-bold text-sm sm:text-base shadow-sm transition-all flex items-center justify-center gap-2"
                     >
                       <span>{t.btnGetOtp}</span>
                       <ArrowRight className="w-4 h-4 stroke-[2.5]" />
                     </Button>
+                    <SpeakerButton text={t.btnGetOtp} lang={speechLang} size="sm" />
                   </div>
                 </>
               )}
@@ -548,9 +609,12 @@ const Index = () => {
             <form onSubmit={handleRegisterSubmit} className="space-y-3.5">
               {/* Full Name */}
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                  {t.fullNameLabel}
-                </label>
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                    {t.fullNameLabel}
+                  </label>
+                  <SpeakerButton text={t.fullNameLabel} lang={speechLang} size="sm" />
+                </div>
                 <input
                   type="text"
                   required
@@ -563,9 +627,12 @@ const Index = () => {
 
               {/* Role Selection: Farmer vs Buyer */}
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                  {t.iAmA}
-                </label>
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                    {t.iAmA}
+                  </label>
+                  <SpeakerButton text={t.iAmA} lang={speechLang} size="sm" />
+                </div>
                 <div className="grid grid-cols-2 gap-2.5">
                   <button
                     type="button"
@@ -597,11 +664,14 @@ const Index = () => {
 
               {/* Mobile Number (COMPULSORY per user requirements) */}
               <div className="space-y-1">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 flex items-center gap-1">
-                    <span>{t.mobileLabel}</span>
-                    <span className="text-red-500 font-bold">*</span>
-                  </label>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1">
+                    <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 flex items-center gap-1">
+                      <span>{t.mobileLabel}</span>
+                      <span className="text-red-500 font-bold">*</span>
+                    </label>
+                    <SpeakerButton text={`${t.mobileLabel}. Compulsory.`} lang={speechLang} size="sm" />
+                  </div>
                   <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300">
                     Compulsory
                   </span>
@@ -627,9 +697,12 @@ const Index = () => {
 
               {/* Email Address (Input option) */}
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                  {t.emailLabel}
-                </label>
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                    {t.emailLabel}
+                  </label>
+                  <SpeakerButton text={t.emailLabel} lang={speechLang} size="sm" />
+                </div>
                 <input
                   type="email"
                   value={registerEmail}
@@ -641,9 +714,12 @@ const Index = () => {
 
               {/* Password Section */}
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                  {t.passwordLabel}
-                </label>
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                    {t.passwordLabel}
+                  </label>
+                  <SpeakerButton text={t.passwordLabel} lang={speechLang} size="sm" />
+                </div>
                 <div className="relative">
                   <input
                     type={showRegisterPassword ? "text" : "password"}
@@ -671,10 +747,13 @@ const Index = () => {
 
               {/* Confirm Password Section */}
               <div className="space-y-1">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
                     {t.confirmPasswordLabel}
                   </label>
+                  <SpeakerButton text={t.confirmPasswordLabel} lang={speechLang} size="sm" />
+                </div>
+                <div className="flex items-center justify-between">
                   {registerConfirmPassword && (
                     <span
                       className={`text-[11px] font-semibold flex items-center gap-1 ${
@@ -742,17 +821,19 @@ const Index = () => {
                 >
                   {t.agreeTerms}
                 </label>
+                <SpeakerButton text={t.agreeTerms} lang={speechLang} size="sm" className="ml-2 mt-1" />
               </div>
 
               {/* Register Submit Button */}
-              <div className="pt-2">
+              <div className="pt-2 flex items-center justify-between gap-2">
                 <Button
                   type="submit"
-                  className="w-full h-12 rounded-xl bg-[#1E5E3A] hover:bg-[#164c2d] active:scale-[0.99] text-white font-bold text-sm sm:text-base shadow-sm transition-all flex items-center justify-center gap-2"
+                  className="flex-1 h-12 rounded-xl bg-[#1E5E3A] hover:bg-[#164c2d] active:scale-[0.99] text-white font-bold text-sm sm:text-base shadow-sm transition-all flex items-center justify-center gap-2"
                 >
                   <span>{t.btnCreateAccount}</span>
                   <ArrowRight className="w-4 h-4 stroke-[2.5]" />
                 </Button>
+                <SpeakerButton text={t.btnCreateAccount} lang={speechLang} size="sm" />
               </div>
 
               {/* Already have account */}
@@ -783,6 +864,7 @@ const Index = () => {
         mobileNumber={otpTargetPhone}
         purpose={otpPurpose}
         onSuccess={handleOtpVerified}
+        speechLang={speechLang}
       />
 
       {/* Success Dialog */}
@@ -790,6 +872,8 @@ const Index = () => {
         isOpen={Boolean(successData)}
         onClose={() => setSuccessData(null)}
         userData={successData}
+        speechLang={speechLang}
+        t={t}
       />
     </div>
   );
