@@ -7,9 +7,8 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { CheckCircle2, Sprout, ShoppingCart, LogOut, Volume2 } from "lucide-react";
+import { CheckCircle2, Sprout, ShoppingCart, LogOut } from "lucide-react";
 import { HarvestLogo } from "./HarvestLogo";
-import { SpeakerButton } from "./SpeakerButton";
 
 interface AuthSuccessDialogProps {
   isOpen: boolean;
@@ -20,16 +19,12 @@ interface AuthSuccessDialogProps {
     identifier: string; // email or phone
     type: "login" | "register";
   } | null;
-  speechLang?: string;
-  t?: any;
 }
 
 export const AuthSuccessDialog: React.FC<AuthSuccessDialogProps> = ({
   isOpen,
   onClose,
   userData,
-  speechLang = "en-IN",
-  t,
 }) => {
   if (!userData) return null;
 
@@ -47,11 +42,8 @@ export const AuthSuccessDialog: React.FC<AuthSuccessDialogProps> = ({
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="sm:max-w-md bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 rounded-3xl p-6 sm:p-8 text-center">
         <DialogHeader className="space-y-3">
-          <div className="flex items-center justify-center gap-2">
-            <div className="mx-auto w-16 h-16 rounded-full bg-emerald-100 dark:bg-emerald-950/80 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
-              <CheckCircle2 className="w-10 h-10 stroke-[2.2]" />
-            </div>
-            <SpeakerButton text={titleText} lang={speechLang} size="sm" className="mt-1" />
+          <div className="mx-auto w-16 h-16 rounded-full bg-emerald-100 dark:bg-emerald-950/80 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
+            <CheckCircle2 className="w-10 h-10 stroke-[2.2]" />
           </div>
 
           <div className="flex justify-center">
@@ -61,9 +53,8 @@ export const AuthSuccessDialog: React.FC<AuthSuccessDialogProps> = ({
           <DialogTitle className="text-2xl font-bold text-zinc-900 dark:text-zinc-50">
             {titleText}
           </DialogTitle>
-          <DialogDescription className="text-sm text-zinc-500 dark:text-zinc-400 flex items-center justify-center gap-2">
+          <DialogDescription className="text-sm text-zinc-500 dark:text-zinc-400">
             {descText}
-            <SpeakerButton text={descText} lang={speechLang} size="sm" />
           </DialogDescription>
         </DialogHeader>
 
@@ -103,16 +94,13 @@ export const AuthSuccessDialog: React.FC<AuthSuccessDialogProps> = ({
         </div>
 
         <div className="flex flex-col gap-2 pt-2">
-          <div className="flex items-center justify-between gap-2">
-            <Button
-              type="button"
-              onClick={onClose}
-              className="flex-1 h-11 rounded-xl bg-emerald-800 hover:bg-emerald-900 text-white font-semibold"
-            >
-              Continue to Marketplace Dashboard
-            </Button>
-            <SpeakerButton text="Continue to Marketplace Dashboard" lang={speechLang} size="sm" />
-          </div>
+          <Button
+            type="button"
+            onClick={onClose}
+            className="w-full h-11 rounded-xl bg-emerald-800 hover:bg-emerald-900 text-white font-semibold"
+          >
+            Continue to Marketplace Dashboard
+          </Button>
 
           <Button
             type="button"

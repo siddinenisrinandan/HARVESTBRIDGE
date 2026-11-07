@@ -1,4 +1,4 @@
-import React, { useCallback, useRef } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Volume2, VolumeX } from "lucide-react";
 
 interface SpeakerButtonProps {
@@ -12,38 +12,88 @@ export const SpeakerButton: React.FC<SpeakerButtonProps> = ({
   text,
   lang = "en",
   className = "",
-  size = "md",
+  size = "sm",
 }) => {
   const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
-  const isSpeakingRef = useRef(false);
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const voicesReady = useRef(false);
+
+  // Load voices asynchronously (Chrome often loads them after a delay)
+  useEffect(() => {
+    if (!("speechSynthesis" in window)) return;
+
+    const loadVoices = () => {
+      window.speechSynthesis.getVoices();
+      voicesReady.current = true;
+    };
+
+    // Try to load voices immediately
+    loadVoices();
+
+    // Some browsers fire 'voiceschanged' when ready
+    window.speechSynthesis.onvoiceschanged = loadVoices;
+
+    // Fallback timeout to ensure voices are loaded
+    const timeout = setTimeout(loadVoices, 1000);
+
+    return () => {
+      window.speechSynthesis.onvoiceschanged = null;
+      clearTimeout(timeout);
+    };
+  }, []);
 
   const speak = useCallback(() => {
     if (!("speechSynthesis" in window)) return;
+
+    // Ensure voices are loaded
+    window.speechSynthesis.getVoices();
 
     window.speechSynthesis.cancel();
 
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = lang;
-    utterance.rate = 0.95;
+    utterance.rate = 0.85;
     utterance.pitch = 1;
 
-    // Try to pick a voice matching the language
+    // Try multiple voice matching strategies for robustness
     const voices = window.speechSynthesis.getVoices();
-    const preferredVoice =
-      voices.find((v) => v.lang.startsWith(lang.split("-")[0])) ||
-      voices.find((v) => v.lang === lang) ||
-      voices[0];
+    let preferredVoice: SpeechSynthesisVoice | null = null;
 
-    if (preferredVoice) utterance.voice = preferredVoice;
+    // 1. Try exact language match
+    preferredVoice = voices.find((v) => v.lang === lang) || null;
+
+    // 2. Try base language match (e.g. 'te' from 'te-IN')
+    if (!preferredVoice) {
+      const baseLang = lang.split("-")[0];
+      preferredVoice = voices.find((v) => v.lang.startsWith(baseLang)) || null;
+    }
+
+    // 3. Try Indian English fallback for Indian languages if Google Cloud voices aren't there
+    if (!preferredVoice && (lang.startsWith("hi") || lang.startsWith("te") || lang.startsWith("pa") || lang.startsWith("mr") || lang.startsWith("gu") || lang.startsWith("ta"))) {
+      preferredVoice = voices.find((v) => v.lang === "en-IN") || voices.find((v) => v.lang.startsWith("en")) || null;
+    }
+
+    // 4. Fallback to default
+    if (!preferredVoice) {
+      preferredVoice = voices[0] || null;
+    }
+
+    if (preferredVoice) {
+      utterance.voice = preferredVoice;
+    }
 
     utterance.onstart = () => {
-      isSpeakingRef.current = true;
+      setIsSpeaking(true);
     };
     utterance.onend = () => {
-      isSpeakingRef.current = false;
+      setIsSpeaking(false);
     };
-    utterance.onerror = () => {
-      isSpeakingRef.current = false;
+    utterance.onerror = (e) => {
+      // Some browsers throw errors when speaking is interrupted; treat as normal stop
+      if (e.error !== "canceled" && e.error !== "interrupted") {
+        console.warn("Speech synthesis error:", e.error);
+      }
+      setIsSpeaking(false);
     };
 
     utteranceRef.current = utterance;
@@ -53,32 +103,36 @@ export const SpeakerButton: React.FC<SpeakerButtonProps> = ({
   const stop = useCallback(() => {
     if (!("speechSynthesis" in window)) return;
     window.speechSynthesis.cancel();
-    isSpeakingRef.current = false;
+    setIsSpeaking(false);
   }, []);
 
   const sizeClasses = {
-    sm: "w-7 h-7 text-xs",
-    md: "w-8 h-8 text-sm",
-    lg: "w-9 h-9 text-base",
+    sm: "w-4 h-4",
+    md: "w-4.5 h-4.5",
+    lg: "w-5 h-5",
   }[size];
 
   return (
     <button
       type="button"
       onClick={() => {
-        if (isSpeakingRef.current) {
+        if (isSpeaking) {
           stop();
         } else {
           speak();
         }
       }}
       aria-label="Listen to this section"
-      className={`flex items-center justify-center rounded-lg transition-all duration-200 border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 hover:text-emerald-700 dark:hover:text-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-1 ${sizeClasses} ${className}`}
+      className={`inline-flex items-center justify-center rounded-full transition-all duration-200 cursor-pointer text-emerald-600 dark:text-emerald-400 hover:text-emerald-800 dark:hover:text-emerald-200 focus:outline-none ${
+        isSpeaking
+          ? "drop-shadow-[0_0_6px_rgba(16,185,129,0.9)] dark:drop-shadow-[0_0_6px_rgba(52,211,153,1)]"
+          : "hover:drop-shadow-[0_0_4px_rgba(16,185,129,0.5)]"
+      } ${sizeClasses} ${className}`}
     >
-      {isSpeakingRef.current ? (
-        <VolumeX className="w-4 h-4" />
+      {isSpeaking ? (
+        <VolumeX className={sizeClasses} />
       ) : (
-        <Volume2 className="w-4 h-4" />
+        <Volume2 className={sizeClasses} />
       )}
     </button>
   );

@@ -13,7 +13,6 @@ import {
   ChevronDown,
   Globe,
   Sparkles,
-  Volume2,
 } from "lucide-react";
 import { HarvestLogo } from "@/components/harvest-bridge/HarvestLogo";
 import { ThemeToggle } from "@/components/harvest-bridge/ThemeToggle";
@@ -279,28 +278,18 @@ const Index = () => {
 
         {/* Hero Central Messaging */}
         <div className="relative z-10 my-12 lg:my-0 space-y-6 max-w-lg">
-          <div className="flex items-start justify-between gap-3">
-            <div className="space-y-1">
-              <h1 className="text-3xl sm:text-4xl xl:text-5xl font-extrabold tracking-tight text-white leading-tight">
-                {t.heroHeadline1}
-              </h1>
-              <h1 className="text-3xl sm:text-4xl xl:text-5xl font-extrabold tracking-tight text-white/95 leading-tight">
-                {t.heroHeadline2}
-              </h1>
-            </div>
-            <SpeakerButton
-              text={`${t.heroHeadline1} ${t.heroHeadline2}. ${t.heroSubtext}`}
-              lang={speechLang}
-              size="lg"
-              className="mt-1 self-start shadow-lg"
-            />
+          <div className="space-y-1">
+            <h1 className="text-3xl sm:text-4xl xl:text-5xl font-extrabold tracking-tight text-white leading-tight">
+              {t.heroHeadline1}
+            </h1>
+            <h1 className="text-3xl sm:text-4xl xl:text-5xl font-extrabold tracking-tight text-white/95 leading-tight">
+              {t.heroHeadline2}
+            </h1>
           </div>
 
-          <div className="flex items-center justify-between gap-3">
-            <p className="text-emerald-100/90 text-base sm:text-lg leading-relaxed font-normal">
-              {t.heroSubtext}
-            </p>
-          </div>
+          <p className="text-emerald-100/90 text-base sm:text-lg leading-relaxed font-normal">
+            {t.heroSubtext}
+          </p>
 
           {/* Key Trust Highlights */}
           <div className="pt-4 grid grid-cols-2 gap-3 text-xs sm:text-sm text-emerald-100/80">
@@ -371,64 +360,49 @@ const Index = () => {
         <div className="w-full max-w-[480px] mx-auto my-auto bg-white dark:bg-zinc-900 border border-zinc-200/90 dark:border-zinc-800 rounded-3xl p-6 sm:p-9 shadow-xl shadow-emerald-950/[0.03] transition-all">
           {/* Card Header */}
           <div className="mb-6">
-            <div className="flex items-center justify-between gap-2 mb-1.5">
-              <p className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-[#1E5E3A] dark:text-emerald-400">
-                {t.welcomeSub}
-              </p>
-              <SpeakerButton text={t.welcomeSub} lang={speechLang} size="sm" />
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-2xl sm:text-3xl font-extrabold text-zinc-900 dark:text-zinc-50 tracking-tight">
-                {authMode === "login" ? t.welcomeBack : "Join Harvest Bridge"}
-              </h2>
-              <SpeakerButton
-                text={authMode === "login" ? t.welcomeBack : "Join Harvest Bridge"}
-                lang={speechLang}
-                size="sm"
-              />
-            </div>
-            <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 mt-1 flex items-center justify-between gap-2">
+            <p className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-[#1E5E3A] dark:text-emerald-400">
+              {t.welcomeSub}
+            </p>
+            <h2 className="text-2xl sm:text-3xl font-extrabold text-zinc-900 dark:text-zinc-50 tracking-tight">
+              {authMode === "login" ? t.welcomeBack : "Join Harvest Bridge"}
+            </h2>
+            <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 mt-1">
               {authMode === "login" ? t.loginSubtext : t.joinSubtext}
-              <SpeakerButton
-                text={authMode === "login" ? t.loginSubtext : t.joinSubtext}
-                lang={speechLang}
-                size="sm"
-              />
             </p>
           </div>
 
           {/* Pill Tabs: [ Login ] [ Register ] */}
-          <div className="flex items-center justify-between gap-2 mb-6">
-            <div className="grid grid-cols-2 p-1 bg-[#EEF2EE] dark:bg-zinc-800/80 rounded-2xl border border-zinc-200/60 dark:border-zinc-800">
-              <button
-                type="button"
-                onClick={() => setAuthMode("login")}
-                className={`py-2 text-sm font-bold rounded-xl transition-all duration-150 ${
-                  authMode === "login"
-                    ? "bg-white dark:bg-zinc-900 text-[#1E5E3A] dark:text-emerald-400 shadow-xs"
-                    : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
-                }`}
-              >
-                {t.loginTab}
-              </button>
-              <button
-                type="button"
-                onClick={() => setAuthMode("register")}
-                className={`py-2 text-sm font-bold rounded-xl transition-all duration-150 ${
-                  authMode === "register"
-                    ? "bg-white dark:bg-zinc-900 text-[#1E5E3A] dark:text-emerald-400 shadow-xs"
-                    : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
-                }`}
-              >
-                {t.registerTab}
-              </button>
-            </div>
-            <SpeakerButton
-              text={authMode === "login" ? t.loginTab : t.registerTab}
-              lang={speechLang}
-              size="sm"
-            />
-          </div>
+                    <div className="flex items-center justify-between gap-2 mb-6">
+                      <div className="grid grid-cols-2 p-1 bg-[#EEF2EE] dark:bg-zinc-800/80 rounded-2xl border border-zinc-200/60 dark:border-zinc-800">
+                        <button
+                          type="button"
+                          onClick={() => setAuthMode("login")}
+                          className={`py-2 text-sm font-bold rounded-xl transition-all duration-150 ${
+                            authMode === "login"
+                              ? "bg-white dark:bg-zinc-900 text-[#1E5E3A] dark:text-emerald-400 shadow-xs"
+                              : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
+                          }`}
+                        >
+                          {t.loginTab}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setAuthMode("register")}
+                          className={`py-2 text-sm font-bold rounded-xl transition-all duration-150 ${
+                            authMode === "register"
+                              ? "bg-white dark:bg-zinc-900 text-[#1E5E3A] dark:text-emerald-400 shadow-xs"
+                              : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
+                          }`}
+                        >
+                          {t.registerTab}
+                        </button>
+                      </div>
+                      <SpeakerButton
+                        text={authMode === "login" ? t.loginTab : t.registerTab}
+                        lang={speechLang}
+                        size="sm"
+                      />
+                    </div>
 
           {/* ================= LOGIN FORM ================= */}
           {authMode === "login" ? (
@@ -808,21 +782,20 @@ const Index = () => {
               </div>
 
               {/* Terms Checkbox */}
-              <div className="flex items-start gap-2 pt-1">
-                <Checkbox
-                  id="agreeTerms"
-                  checked={agreeTerms}
-                  onCheckedChange={(checked) => setAgreeTerms(Boolean(checked))}
-                  className="mt-0.5 rounded border-zinc-300 dark:border-zinc-600 data-[state=checked]:bg-[#1E5E3A] data-[state=checked]:border-[#1E5E3A]"
-                />
-                <label
-                  htmlFor="agreeTerms"
-                  className="text-xs text-zinc-500 dark:text-zinc-400 leading-snug cursor-pointer select-none"
-                >
-                  {t.agreeTerms}
-                </label>
-                <SpeakerButton text={t.agreeTerms} lang={speechLang} size="sm" className="ml-2 mt-1" />
-              </div>
+                            <div className="flex items-start gap-2 pt-1">
+                              <Checkbox
+                                id="agreeTerms"
+                                checked={agreeTerms}
+                                onCheckedChange={(checked) => setAgreeTerms(Boolean(checked))}
+                                className="mt-0.5 rounded border-zinc-300 dark:border-zinc-600 data-[state=checked]:bg-[#1E5E3A] data-[state=checked]:border-[#1E5E3A]"
+                              />
+                              <label
+                                htmlFor="agreeTerms"
+                                className="text-xs text-zinc-500 dark:text-zinc-400 leading-snug cursor-pointer select-none"
+                              >
+                                {t.agreeTerms}
+                              </label>
+                            </div>
 
               {/* Register Submit Button */}
               <div className="pt-2 flex items-center justify-between gap-2">
@@ -864,7 +837,6 @@ const Index = () => {
         mobileNumber={otpTargetPhone}
         purpose={otpPurpose}
         onSuccess={handleOtpVerified}
-        speechLang={speechLang}
       />
 
       {/* Success Dialog */}
@@ -872,8 +844,6 @@ const Index = () => {
         isOpen={Boolean(successData)}
         onClose={() => setSuccessData(null)}
         userData={successData}
-        speechLang={speechLang}
-        t={t}
       />
     </div>
   );

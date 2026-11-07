@@ -12,9 +12,8 @@ import {
   InputOTPSlot,
 } from "@/components/ui/input-otp";
 import { Button } from "@/components/ui/button";
-import { ArrowRight, CheckCircle2, RotateCw, Smartphone, Sparkles, Volume2 } from "lucide-react";
+import { ArrowRight, CheckCircle2, RotateCw, Smartphone, Sparkles } from "lucide-react";
 import { toast } from "sonner";
-import { SpeakerButton } from "./SpeakerButton";
 
 interface OtpVerificationDialogProps {
   isOpen: boolean;
@@ -22,7 +21,6 @@ interface OtpVerificationDialogProps {
   mobileNumber: string;
   onSuccess: (otp: string) => void;
   purpose?: "login" | "register";
-  speechLang?: string;
 }
 
 export const OtpVerificationDialog: React.FC<OtpVerificationDialogProps> = ({
@@ -31,7 +29,6 @@ export const OtpVerificationDialog: React.FC<OtpVerificationDialogProps> = ({
   mobileNumber,
   onSuccess,
   purpose = "login",
-  speechLang = "en-IN",
 }) => {
   const [otp, setOtp] = useState("");
   const [timer, setTimer] = useState(30);
@@ -85,18 +82,14 @@ export const OtpVerificationDialog: React.FC<OtpVerificationDialogProps> = ({
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="sm:max-w-md bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 rounded-3xl p-6 sm:p-8">
         <DialogHeader className="text-center space-y-2">
-          <div className="flex items-center justify-center gap-2">
-            <div className="mx-auto w-12 h-12 rounded-2xl bg-emerald-100 dark:bg-emerald-950/80 flex items-center justify-center text-emerald-700 dark:text-emerald-400">
-              <Smartphone className="w-6 h-6 stroke-[2.2]" />
-            </div>
-            <SpeakerButton text={dialogTitle} lang={speechLang} size="sm" className="mt-1" />
+          <div className="mx-auto w-12 h-12 rounded-2xl bg-emerald-100 dark:bg-emerald-950/80 flex items-center justify-center text-emerald-700 dark:text-emerald-400">
+            <Smartphone className="w-6 h-6 stroke-[2.2]" />
           </div>
           <DialogTitle className="text-xl font-bold text-zinc-900 dark:text-zinc-50">
             {dialogTitle}
           </DialogTitle>
-          <DialogDescription className="text-sm text-zinc-500 dark:text-zinc-400 flex items-center justify-center gap-2">
+          <DialogDescription className="text-sm text-zinc-500 dark:text-zinc-400">
             {dialogDesc}
-            <SpeakerButton text={dialogDesc} lang={speechLang} size="sm" />
           </DialogDescription>
         </DialogHeader>
 
@@ -145,26 +138,23 @@ export const OtpVerificationDialog: React.FC<OtpVerificationDialogProps> = ({
             )}
           </div>
 
-          <div className="flex items-center justify-between w-full gap-2">
-            <Button
-              type="button"
-              onClick={handleVerify}
-              disabled={otp.length < 6 || isVerifying}
-              className="flex-1 h-12 rounded-xl bg-emerald-800 hover:bg-emerald-900 text-white font-semibold text-base shadow-sm transition-all flex items-center justify-center gap-2"
-            >
-              {isVerifying ? (
-                <span>Verifying...</span>
-              ) : (
-                <>
-                  <span>
-                    {purpose === "login" ? "Verify & Login" : "Verify & Complete"}
-                  </span>
-                  <ArrowRight className="w-4 h-4" />
-                </>
-              )}
-            </Button>
-            <SpeakerButton text={verifyBtnText} lang={speechLang} size="sm" />
-          </div>
+          <Button
+            type="button"
+            onClick={handleVerify}
+            disabled={otp.length < 6 || isVerifying}
+            className="w-full h-12 rounded-xl bg-emerald-800 hover:bg-emerald-900 text-white font-semibold text-base shadow-sm transition-all flex items-center justify-center gap-2"
+          >
+            {isVerifying ? (
+              <span>Verifying...</span>
+            ) : (
+              <>
+                <span>
+                  {purpose === "login" ? "Verify & Login" : "Verify & Complete"}
+                </span>
+                <ArrowRight className="w-4 h-4" />
+              </>
+            )}
+          </Button>
 
           <button
             type="button"
