@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Volume2, VolumeX } from "lucide-react";
+import { transliterateToEnglish, containsIndianScript } from "@/lib/transliteration";
 
 interface SpeakerButtonProps {
   text: string;
@@ -50,8 +51,46 @@ export const SpeakerButton: React.FC<SpeakerButtonProps> = ({
 
     window.speechSynthesis.cancel();
 
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = lang;
+    const isIndianLang =
+      lang.startsWith("hi") ||
+      lang.startsWith("te") ||
+      lang.startsWith("pa") ||
+      lang.startsWith("mr") ||
+      lang.startsWith("gu") ||
+      lang.startsWith("ta");
+
+    // Determine the text to speak:
+    // - If English language, speak as-is
+    // - If Indian language with a native voice available, speak native text
+    // - If Indian language falling back to English voice, transliterate to phonetic English
+    let speakText = text;
+    let speakLang = lang;
+
+    if (isIndianLang && containsIndianScript(text)) {
+      const voices = window.speechSynthesis.getVoices();
+      const baseLang = lang.split("-")[0];
+      const hasNativeVoice = voices.some((v) => v.lang.startsWith(baseLang));
+
+      if (hasNativeVoice) {
+        // Use native voice with native text
+        speakText = text;
+        speakLang = lang;
+      } else {
+        // Fallback to English voice with transliterated text
+        speakText = transliterateToEnglish(text, baseLang);
+        speakLang = "en-IN";
+        // Try to find an Indian English voice for better accent
+        const indianEnglishVoice = voices.find((v) => v.lang === "en-IN");
+        if (indianEnglishVoice) {
+          speakLang = "en-IN";
+        } else {
+          speakLang = "en-US";
+        }
+      }
+    }
+
+    const utterance = new SpeechSynthesisUtterance(speakText);
+    utterance.lang = speakLang;
     utterance.rate = 0.85;
     utterance.pitch = 1;
 
@@ -60,17 +99,20 @@ export const SpeakerButton: React.FC<SpeakerButtonProps> = ({
     let preferredVoice: SpeechSynthesisVoice | null = null;
 
     // 1. Try exact language match
-    preferredVoice = voices.find((v) => v.lang === lang) || null;
+    preferredVoice = voices.find((v) => v.lang === speakLang) || null;
 
     // 2. Try base language match (e.g. 'te' from 'te-IN')
     if (!preferredVoice) {
-      const baseLang = lang.split("-")[0];
+      const baseLang = speakLang.split("-")[0];
       preferredVoice = voices.find((v) => v.lang.startsWith(baseLang)) || null;
     }
 
     // 3. Try Indian English fallback for Indian languages if Google Cloud voices aren't there
-    if (!preferredVoice && (lang.startsWith("hi") || lang.startsWith("te") || lang.startsWith("pa") || lang.startsWith("mr") || lang.startsWith("gu") || lang.startsWith("ta"))) {
-      preferredVoice = voices.find((v) => v.lang === "en-IN") || voices.find((v) => v.lang.startsWith("en")) || null;
+    if (!preferredVoice && isIndianLang) {
+      preferredVoice =
+        voices.find((v) => v.lang === "en-IN") ||
+        voices.find((v) => v.lang.startsWith("en")) ||
+        null;
     }
 
     // 4. Fallback to default
