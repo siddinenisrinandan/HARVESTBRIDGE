@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   Mail,
   Smartphone,
@@ -13,6 +14,7 @@ import {
   ChevronDown,
   Globe,
   Sparkles,
+  Wheat,
 } from "lucide-react";
 import { HarvestLogo } from "@/components/harvest-bridge/HarvestLogo";
 import { ThemeToggle } from "@/components/harvest-bridge/ThemeToggle";
@@ -20,6 +22,7 @@ import { OtpVerificationDialog } from "@/components/harvest-bridge/OtpVerificati
 import { AuthSuccessDialog } from "@/components/harvest-bridge/AuthSuccessDialog";
 import { SpeakerButton } from "@/components/harvest-bridge/SpeakerButton";
 import { LANGUAGES, TRANSLATIONS } from "@/lib/translations";
+import { useAuth } from "@/context/AuthContext";
 import {
   AuthMode,
   LoginMethod,
@@ -38,14 +41,16 @@ import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 
 const Index = () => {
+  const navigate = useNavigate();
+  const { login: authLogin, language, setLanguage } = useAuth();
+
   // Navigation / mode state
   const [authMode, setAuthMode] = useState<AuthMode>("login");
   const [loginMethod, setLoginMethod] = useState<LoginMethod>("email");
-  const [language, setLanguage] = useState<LanguageCode>("en");
 
   // Login form state
-  const [loginEmail, setLoginEmail] = useState("");
-  const [loginPassword, setLoginPassword] = useState("");
+  const [loginEmail, setLoginEmail] = useState("ssreenandan200@gmail.com");
+  const [loginPassword, setLoginPassword] = useState("1234");
   const [loginPhone, setLoginPhone] = useState("");
   const [showLoginPassword, setShowLoginPassword] = useState(false);
 
@@ -109,14 +114,21 @@ const Index = () => {
         toast.error("Please enter your password");
         return;
       }
-      if (loginPassword.length < 6) {
-        toast.error("Password must be at least 6 characters");
+      // Password length minimum 4 to accommodate demo password "1234"
+      if (loginPassword.length < 4) {
+        toast.error("Password must be at least 4 characters");
         return;
       }
 
-      // Success Email Login
+      // Check for Sreenandan farmer credentials or any valid email
+      const isSreenandan = loginEmail.toLowerCase() === "ssreenandan200@gmail.com";
+      const userName = isSreenandan ? "Sreenandan S" : "Farmer S";
+
+      authLogin(loginEmail, "farmer", userName);
+
       toast.success("Welcome back to HarvestBridge!");
       setSuccessData({
+        fullName: userName,
         role: "farmer",
         identifier: loginEmail,
         type: "login",
@@ -138,6 +150,15 @@ const Index = () => {
       setIsOtpOpen(true);
       toast.info(`OTP sent to +91 ${cleanPhone}`);
     }
+  };
+
+  // Direct 1-click test login as Sreenandan (Farmer)
+  const handleDirectFarmerLogin = () => {
+    setLoginEmail("ssreenandan200@gmail.com");
+    setLoginPassword("1234");
+    authLogin("ssreenandan200@gmail.com", "farmer", "Sreenandan S", "+91 98450 12345");
+    toast.success("Logged in as Farmer Sreenandan!");
+    navigate("/dashboard");
   };
 
   // REGISTER SUBMISSION HANDLER
@@ -169,8 +190,8 @@ const Index = () => {
       toast.error("Please enter a password");
       return;
     }
-    if (registerPassword.length < 6) {
-      toast.error("Password must be at least 6 characters long");
+    if (registerPassword.length < 4) {
+      toast.error("Password must be at least 4 characters long");
       return;
     }
 
@@ -199,13 +220,16 @@ const Index = () => {
   // OTP Verified Callback
   const handleOtpVerified = () => {
     if (otpPurpose === "login") {
+      authLogin(`+91 ${otpTargetPhone}`, "farmer", "Sreenandan S");
       toast.success("Mobile number verified successfully!");
       setSuccessData({
+        fullName: "Sreenandan S",
         role: "farmer",
         identifier: `+91 ${otpTargetPhone}`,
         type: "login",
       });
     } else {
+      authLogin(registerEmail || `+91 ${otpTargetPhone}`, registerRole, registerName);
       toast.success("Account created successfully!");
       setSuccessData({
         fullName: registerName,
@@ -219,21 +243,16 @@ const Index = () => {
   // Quick fill helper for testing
   const handleQuickDemoFill = () => {
     if (authMode === "login") {
-      if (loginMethod === "email") {
-        setLoginEmail("farmer.ramesh@harvestbridge.in");
-        setLoginPassword("harvest123");
-        toast.info("Filled demo email credentials");
-      } else {
-        setLoginPhone("9876543210");
-        toast.info("Filled demo mobile number: 9876543210");
-      }
+      setLoginEmail("ssreenandan200@gmail.com");
+      setLoginPassword("1234");
+      toast.info("Filled Farmer credentials: ssreenandan200@gmail.com / 1234");
     } else {
-      setRegisterName("Rajesh Patel");
+      setRegisterName("Sreenandan S");
       setRegisterRole("farmer");
       setRegisterPhone("9845012345");
-      setRegisterEmail("rajesh.patel@farm.in");
-      setRegisterPassword("Krishi@2025");
-      setRegisterConfirmPassword("Krishi@2025");
+      setRegisterEmail("ssreenandan200@gmail.com");
+      setRegisterPassword("1234");
+      setRegisterConfirmPassword("1234");
       toast.info("Filled sample registration details");
     }
   };
@@ -313,7 +332,7 @@ const Index = () => {
       {/* ================= RIGHT SIDE: Auth Card & Controls ================= */}
       <div className="flex-1 flex flex-col min-h-screen bg-[#F9FAF9] dark:bg-zinc-950 px-4 sm:px-8 py-6 sm:py-8 lg:py-10 overflow-y-auto">
         {/* Top Utility Header: Language Select & Dark/Light Toggle */}
-        <div className="w-full max-w-[480px] mx-auto flex items-center justify-between gap-4 mb-6">
+        <div className="w-full max-w-[480px] mx-auto flex items-center justify-between gap-4 mb-4">
           <div className="flex items-center gap-2">
             <span className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 font-medium flex items-center gap-1.5">
               <Globe className="w-3.5 h-3.5 text-zinc-400" />
@@ -348,12 +367,36 @@ const Index = () => {
               type="button"
               onClick={handleQuickDemoFill}
               title="Click to fill sample details"
-              className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400 hover:text-emerald-800 dark:hover:text-emerald-300 underline underline-offset-2 hidden sm:inline-block"
+              className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 hover:text-emerald-800 dark:hover:text-emerald-300 underline underline-offset-2 hidden sm:inline-block"
             >
-              Demo Auto-fill
+              Fill Farmer Demo
             </button>
             <ThemeToggle />
           </div>
+        </div>
+
+        {/* Quick Access Banner for Farmer Login (ssreenandan200@gmail.com / 1234) */}
+        <div className="w-full max-w-[480px] mx-auto mb-4 p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 flex items-center justify-between gap-2 shadow-xs">
+          <div className="flex items-center gap-2 text-xs">
+            <span className="text-base">👨‍🌾</span>
+            <div>
+              <p className="font-extrabold text-[#1E5E3A] dark:text-emerald-300 leading-snug">
+                Farmer Credentials Ready:
+              </p>
+              <p className="text-[11px] text-zinc-600 dark:text-zinc-400 font-mono">
+                ssreenandan200@gmail.com &bull; Pass: 1234
+              </p>
+            </div>
+          </div>
+          <Button
+            type="button"
+            onClick={handleDirectFarmerLogin}
+            size="sm"
+            className="h-8 px-3 rounded-xl bg-[#1E5E3A] hover:bg-[#164c2d] text-white text-[11px] font-black shrink-0 flex items-center gap-1 shadow-xs"
+          >
+            <span>Login Now</span>
+            <ArrowRight className="w-3 h-3" />
+          </Button>
         </div>
 
         {/* Main Card */}
@@ -372,37 +415,37 @@ const Index = () => {
           </div>
 
           {/* Pill Tabs: [ Login ] [ Register ] */}
-                    <div className="flex items-center justify-between gap-2 mb-6">
-                      <div className="grid grid-cols-2 p-1 bg-[#EEF2EE] dark:bg-zinc-800/80 rounded-2xl border border-zinc-200/60 dark:border-zinc-800">
-                        <button
-                          type="button"
-                          onClick={() => setAuthMode("login")}
-                          className={`py-2 text-sm font-bold rounded-xl transition-all duration-150 ${
-                            authMode === "login"
-                              ? "bg-white dark:bg-zinc-900 text-[#1E5E3A] dark:text-emerald-400 shadow-xs"
-                              : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
-                          }`}
-                        >
-                          {t.loginTab}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setAuthMode("register")}
-                          className={`py-2 text-sm font-bold rounded-xl transition-all duration-150 ${
-                            authMode === "register"
-                              ? "bg-white dark:bg-zinc-900 text-[#1E5E3A] dark:text-emerald-400 shadow-xs"
-                              : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
-                          }`}
-                        >
-                          {t.registerTab}
-                        </button>
-                      </div>
-                      <SpeakerButton
-                        text={authMode === "login" ? t.loginTab : t.registerTab}
-                        lang={speechLang}
-                        size="sm"
-                      />
-                    </div>
+          <div className="flex items-center justify-between gap-2 mb-6">
+            <div className="grid grid-cols-2 p-1 bg-[#EEF2EE] dark:bg-zinc-800/80 rounded-2xl border border-zinc-200/60 dark:border-zinc-800 flex-1">
+              <button
+                type="button"
+                onClick={() => setAuthMode("login")}
+                className={`py-2 text-sm font-bold rounded-xl transition-all duration-150 ${
+                  authMode === "login"
+                    ? "bg-white dark:bg-zinc-900 text-[#1E5E3A] dark:text-emerald-400 shadow-xs"
+                    : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
+                }`}
+              >
+                {t.loginTab}
+              </button>
+              <button
+                type="button"
+                onClick={() => setAuthMode("register")}
+                className={`py-2 text-sm font-bold rounded-xl transition-all duration-150 ${
+                  authMode === "register"
+                    ? "bg-white dark:bg-zinc-900 text-[#1E5E3A] dark:text-emerald-400 shadow-xs"
+                    : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
+                }`}
+              >
+                {t.registerTab}
+              </button>
+            </div>
+            <SpeakerButton
+              text={authMode === "login" ? t.loginTab : t.registerTab}
+              lang={speechLang}
+              size="sm"
+            />
+          </div>
 
           {/* ================= LOGIN FORM ================= */}
           {authMode === "login" ? (
@@ -491,7 +534,7 @@ const Index = () => {
                         value={loginPassword}
                         onChange={(e) => setLoginPassword(e.target.value)}
                         placeholder={t.passwordPlaceholder}
-                        className="w-full h-11 px-3.5 pr-10 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-[#1E5E3A] dark:focus:ring-emerald-500 transition-all"
+                        className="w-full h-11 px-3.5 pr-10 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-[#1E5E3A] dark:focus:ring-emerald-500 transition-all font-mono"
                       />
                       <button
                         type="button"
@@ -782,20 +825,20 @@ const Index = () => {
               </div>
 
               {/* Terms Checkbox */}
-                            <div className="flex items-start gap-2 pt-1">
-                              <Checkbox
-                                id="agreeTerms"
-                                checked={agreeTerms}
-                                onCheckedChange={(checked) => setAgreeTerms(Boolean(checked))}
-                                className="mt-0.5 rounded border-zinc-300 dark:border-zinc-600 data-[state=checked]:bg-[#1E5E3A] data-[state=checked]:border-[#1E5E3A]"
-                              />
-                              <label
-                                htmlFor="agreeTerms"
-                                className="text-xs text-zinc-500 dark:text-zinc-400 leading-snug cursor-pointer select-none"
-                              >
-                                {t.agreeTerms}
-                              </label>
-                            </div>
+              <div className="flex items-start gap-2 pt-1">
+                <Checkbox
+                  id="agreeTerms"
+                  checked={agreeTerms}
+                  onCheckedChange={(checked) => setAgreeTerms(Boolean(checked))}
+                  className="mt-0.5 rounded border-zinc-300 dark:border-zinc-600 data-[state=checked]:bg-[#1E5E3A] data-[state=checked]:border-[#1E5E3A]"
+                />
+                <label
+                  htmlFor="agreeTerms"
+                  className="text-xs text-zinc-500 dark:text-zinc-400 leading-snug cursor-pointer select-none"
+                >
+                  {t.agreeTerms}
+                </label>
+              </div>
 
               {/* Register Submit Button */}
               <div className="pt-2 flex items-center justify-between gap-2">

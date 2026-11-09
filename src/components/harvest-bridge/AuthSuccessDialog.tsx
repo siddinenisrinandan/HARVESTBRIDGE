@@ -1,4 +1,5 @@
 import React from "react";
+import { useNavigate } from "react-router-dom";
 import {
   Dialog,
   DialogContent,
@@ -7,7 +8,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { CheckCircle2, Sprout, ShoppingCart, LogOut } from "lucide-react";
+import { CheckCircle2, Sprout, ShoppingCart, LogOut, ArrowRight } from "lucide-react";
 import { HarvestLogo } from "./HarvestLogo";
 
 interface AuthSuccessDialogProps {
@@ -26,6 +27,8 @@ export const AuthSuccessDialog: React.FC<AuthSuccessDialogProps> = ({
   onClose,
   userData,
 }) => {
+  const navigate = useNavigate();
+
   if (!userData) return null;
 
   const titleText =
@@ -37,6 +40,11 @@ export const AuthSuccessDialog: React.FC<AuthSuccessDialogProps> = ({
     userData.type === "login"
       ? `You have successfully logged in as a verified ${userData.role}.`
       : `Your account is ready. Welcome to India's premier agricultural marketplace.`;
+
+  const handleGoToDashboard = () => {
+    onClose();
+    navigate("/dashboard");
+  };
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
@@ -96,10 +104,11 @@ export const AuthSuccessDialog: React.FC<AuthSuccessDialogProps> = ({
         <div className="flex flex-col gap-2 pt-2">
           <Button
             type="button"
-            onClick={onClose}
-            className="w-full h-11 rounded-xl bg-emerald-800 hover:bg-emerald-900 text-white font-semibold"
+            onClick={handleGoToDashboard}
+            className="w-full h-12 rounded-xl bg-[#1E5E3A] hover:bg-[#164c2d] text-white font-bold text-sm shadow-md flex items-center justify-center gap-2"
           >
-            Continue to Marketplace Dashboard
+            <span>Go to Farm Dashboard</span>
+            <ArrowRight className="w-4 h-4" />
           </Button>
 
           <Button
@@ -109,7 +118,7 @@ export const AuthSuccessDialog: React.FC<AuthSuccessDialogProps> = ({
             className="text-xs text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-300 flex items-center justify-center gap-1.5"
           >
             <LogOut className="w-3.5 h-3.5" />
-            Switch Account / Logout
+            Dismiss / Stay Here
           </Button>
         </div>
       </DialogContent>
