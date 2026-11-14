@@ -10,6 +10,7 @@ import {
   Globe,
   Bell,
   ArrowRight,
+  ShieldCheck,
 } from "lucide-react";
 import { HarvestLogo } from "./HarvestLogo";
 import { ThemeToggle } from "./ThemeToggle";
@@ -37,6 +38,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenVoiceAssistant }) => {
 
   const isDashboard = location.pathname === "/dashboard";
   const isProfile = location.pathname === "/profile";
+  const isAdminPage = location.pathname === "/admin";
 
   const handleLogout = () => {
     logout();
@@ -91,6 +93,18 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenVoiceAssistant }) => {
               <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.2 rounded-md bg-white/20 text-white">
                 {role === "farmer" ? "Farmer" : "Buyer"}
               </span>
+            </Link>
+
+            <Link
+              to="/admin"
+              className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all ${
+                isAdminPage
+                  ? "bg-[#1E5E3A] text-white shadow-xs"
+                  : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100"
+              }`}
+            >
+              <ShieldCheck className="w-4 h-4" />
+              <span>Admin</span>
             </Link>
           </nav>
         </div>
@@ -240,6 +254,18 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenVoiceAssistant }) => {
         >
           <User className="w-4 h-4" />
           <span>Profile</span>
+        </Link>
+
+        <Link
+          to="/admin"
+          className={`flex flex-col items-center gap-0.5 py-1 px-4 rounded-xl font-bold ${
+            isAdminPage
+              ? "text-[#1E5E3A] dark:text-emerald-400"
+              : "text-zinc-500 dark:text-zinc-400"
+          }`}
+        >
+          <ShieldCheck className="w-4 h-4" />
+          <span>Admin</span>
         </Link>
       </div>
     </header>

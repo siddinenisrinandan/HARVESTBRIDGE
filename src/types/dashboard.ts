@@ -102,3 +102,24 @@ export interface BuyerProfileData {
   activePurchaseContracts: number;
   memberSince: string;
 }
+
+export type PlatformUserStatus = 'active' | 'suspended';
+
+export interface PlatformUser {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  role: 'farmer' | 'buyer';
+  location: string;
+  status: PlatformUserStatus;
+  verified: boolean;
+  joinedAt: string;
+}
+
+export interface AdminActivity {
+  id: string;
+  action: string;
+  detail: string;
+  at: string; // ISO timestamp
+}
