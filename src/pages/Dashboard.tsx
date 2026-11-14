@@ -14,9 +14,7 @@ import {
   Sparkles,
   ArrowRight,
   Filter,
-  Search,
   ShoppingCart,
-  Send,
   Phone,
   User,
   Clock,
@@ -26,32 +24,17 @@ import {
 } from "lucide-react";
 import { Navbar } from "@/components/harvest-bridge/Navbar";
 import { SellGoodsModal } from "@/components/harvest-bridge/SellGoodsModal";
+import { BuyerMarketplace } from "@/components/harvest-bridge/BuyerMarketplace";
 import { PriceRateBoard } from "@/components/harvest-bridge/PriceRateBoard";
 import { AiVoiceAssistant } from "@/components/harvest-bridge/AiVoiceAssistant";
 import { SpeakerButton } from "@/components/harvest-bridge/SpeakerButton";
 import { useAuth } from "@/context/AuthContext";
-import { GoodsListing, CropCategory } from "@/types/dashboard";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog";
-import { toast } from "sonner";
 
 export const Dashboard: React.FC = () => {
   const { currentUser, role, listings, language } = useAuth();
   const [isSellModalOpen, setIsSellModalOpen] = useState(false);
   const [isVoiceAssistantOpen, setIsVoiceAssistantOpen] = useState(false);
-
-  // Buyer marketplace state
-  const [buyerCategoryFilter, setBuyerCategoryFilter] = useState<CropCategory | "all">("all");
-  const [buyerSearch, setBuyerSearch] = useState("");
-  const [selectedListingForQuote, setSelectedListingForQuote] = useState<GoodsListing | null>(null);
-  const [quoteQuantityTonnes, setQuoteQuantityTonnes] = useState<number>(2);
-  const [quoteOfferedPrice, setQuoteOfferedPrice] = useState<number>(3400);
 
   const speechLang = (() => {
     switch (language) {
@@ -65,32 +48,13 @@ export const Dashboard: React.FC = () => {
     }
   })();
 
-  // Filter listings for buyer view
-  const filteredListings = listings.filter((item) => {
-    const matchesCat = buyerCategoryFilter === "all" || item.category === buyerCategoryFilter;
-    const matchesSearch =
-      item.cropName.toLowerCase().includes(buyerSearch.toLowerCase()) ||
-      item.farmerDistrict.toLowerCase().includes(buyerSearch.toLowerCase()) ||
-      item.variety.toLowerCase().includes(buyerSearch.toLowerCase());
-    return matchesCat && matchesSearch;
-  });
-
-  const handleSendBuyerQuote = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedListingForQuote) return;
-
-    toast.success("Purchase quotation submitted!", {
-      description: `SMS alert dispatched to Farmer ${selectedListingForQuote.farmerName} (${selectedListingForQuote.farmerPhone}). They will review and contact you.`,
-    });
-    setSelectedListingForQuote(null);
-  };
-
   return (
     <div className="min-h-screen bg-[#F8FAF8] dark:bg-zinc-950 font-sans selection:bg-emerald-600 selection:text-white transition-colors">
       <Navbar onOpenVoiceAssistant={() => setIsVoiceAssistantOpen(true)} />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-8">
         {/* ================= TOP WELCOME & ROLE HERO ================= */}
+        {role === "farmer" && (
         <div className="bg-gradient-to-r from-[#1B5E38] via-[#164c2d] to-[#0f3821] rounded-3xl p-6 sm:p-9 text-white shadow-xl relative overflow-hidden">
           <div className="absolute top-0 right-0 w-96 h-96 bg-emerald-400/10 rounded-full blur-3xl pointer-events-none" />
           <div className="absolute -bottom-10 left-1/3 w-80 h-80 bg-amber-400/10 rounded-full blur-3xl pointer-events-none" />
@@ -170,6 +134,7 @@ export const Dashboard: React.FC = () => {
             </div>
           </div>
         </div>
+        )}
 
         {/* ================= FARMER VIEW CONTENT ================= */}
         {role === "farmer" ? (
@@ -389,145 +354,7 @@ export const Dashboard: React.FC = () => {
             </div>
           </>
         ) : (
-          /* ================= BUYER VIEW CONTENT ================= */
-          <div id="buyer-catalog" className="space-y-6">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-              <div>
-                <h2 className="text-xl sm:text-2xl font-extrabold text-zinc-900 dark:text-zinc-50 tracking-tight">
-                  Marketplace: Direct Farm-Gate Harvest Batches
-                </h2>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                  Connect directly with verified farmers. Submit bids, negotiate purchase contracts, and send instant SMS alerts.
-                </p>
-              </div>
-
-              {/* Search & Category Pills */}
-              <div className="flex items-center gap-2">
-                <div className="relative">
-                  <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={buyerSearch}
-                    onChange={(e) => setBuyerSearch(e.target.value)}
-                    placeholder="Search crop or district..."
-                    className="w-48 sm:w-60 h-9 pl-8 pr-3 text-xs rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-800 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none"
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Category Filter */}
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
-              {(
-                [
-                  { id: "all", label: "All Harvests" },
-                  { id: "rice", label: "🌾 Rice & Paddy" },
-                  { id: "wheat", label: "🌾 Wheat" },
-                  { id: "fruits", label: "🥭 Fruits" },
-                  { id: "seafood", label: "🦐 Seafood & Aquaculture" },
-                  { id: "vegetables", label: "🍅 Vegetables" },
-                  { id: "pulses", label: "🌱 Pulses" },
-                ] as const
-              ).map((cat) => (
-                <button
-                  key={cat.id}
-                  type="button"
-                  onClick={() => setBuyerCategoryFilter(cat.id as any)}
-                  className={`px-3 py-1.5 rounded-xl font-bold whitespace-nowrap transition-all ${
-                    buyerCategoryFilter === cat.id
-                      ? "bg-[#1E5E3A] text-white shadow-xs"
-                      : "bg-white dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700"
-                  }`}
-                >
-                  {cat.label}
-                </button>
-              ))}
-            </div>
-
-            {/* Buyer Listings Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-              {filteredListings.map((item) => (
-                <div
-                  key={item.id}
-                  className="rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-5 shadow-sm hover:shadow-md transition-all flex flex-col justify-between space-y-4"
-                >
-                  <div>
-                    <div className="relative h-44 rounded-2xl overflow-hidden bg-zinc-100">
-                      <img
-                        src={item.bagImage}
-                        alt={item.cropName}
-                        className="w-full h-full object-cover"
-                      />
-                      <div className="absolute top-2 left-2 px-2.5 py-1 rounded-full bg-black/70 backdrop-blur-xs text-white text-[10px] font-bold flex items-center gap-1">
-                        <Camera className="w-3 h-3 text-emerald-400" />
-                        <span>Camera Bag Photo</span>
-                      </div>
-                      <div className="absolute bottom-2 left-2 right-2 px-2.5 py-1 rounded-xl bg-black/75 backdrop-blur-xs text-white text-[10px] flex justify-between">
-                        <span className="flex items-center gap-1 truncate max-w-[75%]">
-                          <MapPin className="w-3 h-3 text-emerald-400 shrink-0" />
-                          <span className="truncate">{item.farmerLocation}</span>
-                        </span>
-                        <span className="text-emerald-300 font-mono">
-                          {item.gpsCoordinates ? "GPS Verified" : "Mandi Zone"}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="mt-3.5 space-y-1">
-                      <div className="flex items-start justify-between gap-2">
-                        <h3 className="text-base font-extrabold text-zinc-900 dark:text-zinc-50">
-                          {item.cropName}
-                        </h3>
-                        <span className="text-xs font-black text-[#1E5E3A] dark:text-emerald-400">
-                          ₹{item.expectedPricePerQuintal.toLocaleString("en-IN")}/Q
-                        </span>
-                      </div>
-                      <p className="text-xs text-zinc-500">{item.variety}</p>
-                    </div>
-
-                    <div className="mt-3 grid grid-cols-2 gap-2 p-2.5 rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 text-xs">
-                      <div>
-                        <span className="text-[10px] text-zinc-400 block">Total Bags:</span>
-                        <span className="font-extrabold text-zinc-800 dark:text-zinc-200">
-                          {item.bagCount} Bags ({item.bagWeightKg}kg)
-                        </span>
-                      </div>
-                      <div>
-                        <span className="text-[10px] text-zinc-400 block">Available Tonnes:</span>
-                        <span className="font-extrabold text-emerald-700 dark:text-emerald-400">
-                          {item.totalTonnes} Tonnes
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="mt-2 flex items-center justify-between text-xs text-zinc-500">
-                      <span>Farmer: <strong className="text-zinc-800 dark:text-zinc-200">{item.farmerName}</strong></span>
-                      <span className="text-[10px] bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 px-2 py-0.5 rounded-full font-bold">
-                        {item.qualityGrade.split(" - ")[0]}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800 flex items-center gap-2">
-                    <Button
-                      onClick={() => {
-                        setSelectedListingForQuote(item);
-                        setQuoteOfferedPrice(item.expectedPricePerQuintal);
-                        setQuoteQuantityTonnes(item.totalTonnes);
-                      }}
-                      className="flex-1 h-10 rounded-xl bg-[#1E5E3A] hover:bg-[#164c2d] text-white font-bold text-xs flex items-center justify-center gap-1.5"
-                    >
-                      <Send className="w-3.5 h-3.5" />
-                      <span>Send Order / SMS Quote</span>
-                    </Button>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {/* Buyer Mandi Reference */}
-            <PriceRateBoard />
-          </div>
+          <BuyerMarketplace />
         )}
       </main>
 
@@ -547,81 +374,6 @@ export const Dashboard: React.FC = () => {
         }}
       />
 
-      {/* ================= BUYER QUOTE MODAL ================= */}
-      {selectedListingForQuote && (
-        <Dialog
-          open={Boolean(selectedListingForQuote)}
-          onOpenChange={() => setSelectedListingForQuote(null)}
-        >
-          <DialogContent className="max-w-md bg-white dark:bg-zinc-900 rounded-3xl p-6">
-            <DialogHeader>
-              <DialogTitle className="text-lg font-bold">
-                Send Purchase Order / Quotation
-              </DialogTitle>
-              <DialogDescription className="text-xs text-zinc-500">
-                To Farmer: {selectedListingForQuote.farmerName} &bull; {selectedListingForQuote.farmerPhone}
-              </DialogDescription>
-            </DialogHeader>
-
-            <form onSubmit={handleSendBuyerQuote} className="space-y-4 pt-2">
-              <div className="p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 text-xs text-emerald-900 dark:text-emerald-200">
-                Crop: <strong>{selectedListingForQuote.cropName}</strong> ({selectedListingForQuote.variety})<br />
-                Available: {selectedListingForQuote.totalTonnes} Tonnes ({selectedListingForQuote.bagCount} bags)
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                  Quantity Required (Tonnes)
-                </label>
-                <input
-                  type="number"
-                  step={0.1}
-                  max={selectedListingForQuote.totalTonnes}
-                  value={quoteQuantityTonnes}
-                  onChange={(e) => setQuoteQuantityTonnes(parseFloat(e.target.value) || 1)}
-                  className="w-full h-10 px-3 text-sm rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                  Offered Price (₹ / Quintal)
-                </label>
-                <input
-                  type="number"
-                  value={quoteOfferedPrice}
-                  onChange={(e) => setQuoteOfferedPrice(parseInt(e.target.value) || 0)}
-                  className="w-full h-10 px-3 text-sm rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 font-bold"
-                />
-              </div>
-
-              <div className="p-3 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 text-[11px] text-blue-900 dark:text-blue-200 flex items-start gap-2">
-                <MessageSquare className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
-                <span>
-                  Farmer will immediately receive an instant SMS notification with your contact details and offer price.
-                </span>
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setSelectedListingForQuote(null)}
-                  className="rounded-xl text-xs"
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
-                  className="rounded-xl bg-[#1E5E3A] hover:bg-[#164c2d] text-white text-xs font-bold"
-                >
-                  Send Quotation & Trigger SMS
-                </Button>
-              </div>
-            </form>
-          </DialogContent>
-        </Dialog>
-      )}
     </div>
   );
 };
