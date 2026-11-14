@@ -1,4 +1,7 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { KrishiAgent } from "./KrishiAgent";
+import { AgentAction } from "@/lib/agentApi";
 import {
   Dialog,
   DialogContent,
@@ -40,14 +43,18 @@ interface SellGoodsModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess?: (listing: GoodsListing) => void;
+  /** Actions from the floating Krishi AI panel; `seq` changes for every new command */
+  agentCommand?: { seq: number; actions: AgentAction[] };
 }
 
 export const SellGoodsModal: React.FC<SellGoodsModalProps> = ({
   isOpen,
   onClose,
   onSuccess,
+  agentCommand,
 }) => {
   const { currentUser, addListing, language } = useAuth();
+  const navigate = useNavigate();
 
   // Category filter for the visual selection boxes
   const [selectedCategory, setSelectedCategory] = useState<CropCategory | "all">("all");
@@ -180,7 +187,67 @@ export const SellGoodsModal: React.FC<SellGoodsModalProps> = ({
   // Submit listing
   const handleSubmitListing = (e: React.FormEvent) => {
     e.preventDefault();
+    submitListing();
+  };
 
+  // ---------- Krishi AI agent integration ----------
+  const getFormSnapshot = () => ({
+    productId: selectedProduct.id,
+    productName: selectedProduct.name,
+    bagCount,
+    bagWeightKg,
+    qualityGrade,
+    moisturePercent,
+    expectedPricePerQuintal,
+    farmLocation,
+    notes,
+  });
+
+  const applyAgentActions = (actions: AgentAction[]) => {
+    for (const action of actions) {
+      if (action.type === "fill_sell_form") {
+        const f = action.fields;
+        const product = f.productId ? PRODUCT_OPTIONS.find((p) => p.id === f.productId) : undefined;
+        if (product) {
+          // same as clicking the crop box; explicit values below override its defaults
+          setSelectedCategory("all");
+          setSelectedProduct(product);
+          setExpectedPricePerQuintal(product.suggestedMandiRate);
+          setBagWeightKg(product.standardBagWeight);
+          setBagImagePreview(product.image);
+        }
+        if (f.bagCount !== undefined) setBagCount(f.bagCount);
+        if (f.bagWeightKg !== undefined) setBagWeightKg(f.bagWeightKg);
+        if (f.qualityGrade !== undefined) setQualityGrade(f.qualityGrade);
+        if (f.moisturePercent !== undefined) setMoisturePercent(f.moisturePercent);
+        if (f.expectedPricePerQuintal !== undefined) setExpectedPricePerQuintal(f.expectedPricePerQuintal);
+        if (f.farmLocation !== undefined) setFarmLocation(f.farmLocation);
+        if (f.notes !== undefined) setNotes(f.notes);
+      } else if (action.type === "submit_sell_form") {
+        // wait one render so any values filled in the same reply are included
+        setPendingSubmit(true);
+      } else if (action.type === "navigate") {
+        onClose();
+        navigate(action.page === "dashboard" ? "/dashboard" : `/${action.page}`);
+      }
+    }
+  };
+
+  const [pendingSubmit, setPendingSubmit] = useState(false);
+  useEffect(() => {
+    if (!pendingSubmit) return;
+    setPendingSubmit(false);
+    submitListing();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingSubmit]);
+
+  // Commands coming from the floating Krishi AI panel (e.g. "sell 50 bags of wheat")
+  useEffect(() => {
+    if (isOpen && agentCommand?.actions.length) applyAgentActions(agentCommand.actions);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [agentCommand?.seq, isOpen]);
+
+  const submitListing = () => {
     if (bagCount <= 0) {
       toast.error("Please enter a valid bag count");
       return;
@@ -260,6 +327,14 @@ export const SellGoodsModal: React.FC<SellGoodsModalProps> = ({
         </DialogHeader>
 
         <form onSubmit={handleSubmitListing} className="space-y-6 pt-3">
+          {/* ================= KRISHI AI: FILL BY VOICE ================= */}
+          <KrishiAgent
+            variant="inline"
+            screen="sell_form"
+            getForm={getFormSnapshot}
+            onActions={applyAgentActions}
+          />
+
           {/* ================= STEP 1: VISUAL PRODUCT SELECTOR BOXES ================= */}
           <div className="space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">

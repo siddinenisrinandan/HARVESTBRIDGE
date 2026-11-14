@@ -26,7 +26,9 @@ import { Navbar } from "@/components/harvest-bridge/Navbar";
 import { SellGoodsModal } from "@/components/harvest-bridge/SellGoodsModal";
 import { BuyerMarketplace } from "@/components/harvest-bridge/BuyerMarketplace";
 import { PriceRateBoard } from "@/components/harvest-bridge/PriceRateBoard";
-import { AiVoiceAssistant } from "@/components/harvest-bridge/AiVoiceAssistant";
+import { KrishiAgent } from "@/components/harvest-bridge/KrishiAgent";
+import { AgentAction } from "@/lib/agentApi";
+import { useNavigate } from "react-router-dom";
 import { SpeakerButton } from "@/components/harvest-bridge/SpeakerButton";
 import { useAuth } from "@/context/AuthContext";
 import { Button } from "@/components/ui/button";
@@ -35,6 +37,23 @@ export const Dashboard: React.FC = () => {
   const { currentUser, role, listings, language } = useAuth();
   const [isSellModalOpen, setIsSellModalOpen] = useState(false);
   const [isVoiceAssistantOpen, setIsVoiceAssistantOpen] = useState(false);
+  const [agentCommand, setAgentCommand] = useState<{ seq: number; actions: AgentAction[] }>();
+  const navigate = useNavigate();
+
+  // Actions decided by Krishi AI (backend) while the floating panel is open
+  const handleAgentActions = (actions: AgentAction[]) => {
+    const formActions = actions.filter((a) => a.type === "fill_sell_form" || a.type === "submit_sell_form");
+    if (actions.some((a) => a.type === "open_sell_form") || formActions.length) {
+      setIsVoiceAssistantOpen(false); // the form has its own voice bar
+      setIsSellModalOpen(true);
+    }
+    if (formActions.length) setAgentCommand((prev) => ({ seq: (prev?.seq ?? 0) + 1, actions: formActions }));
+    const nav = actions.find((a) => a.type === "navigate");
+    if (nav && nav.type === "navigate") {
+      setIsVoiceAssistantOpen(false);
+      navigate(nav.page === "dashboard" ? "/dashboard" : `/${nav.page}`);
+    }
+  };
 
   const speechLang = (() => {
     switch (language) {
@@ -362,17 +381,18 @@ export const Dashboard: React.FC = () => {
       <SellGoodsModal
         isOpen={isSellModalOpen}
         onClose={() => setIsSellModalOpen(false)}
+        agentCommand={agentCommand}
       />
 
-      {/* ================= AI VOICE ASSISTANT WIDGET ================= */}
-      <AiVoiceAssistant
-        isOpen={isVoiceAssistantOpen}
-        onClose={() => setIsVoiceAssistantOpen(false)}
-        onOpenSellModal={() => {
-          setIsVoiceAssistantOpen(false);
-          setIsSellModalOpen(true);
-        }}
-      />
+      {/* ================= KRISHI AI AGENT (Gemini backend) ================= */}
+      {isVoiceAssistantOpen && (
+        <KrishiAgent
+          variant="panel"
+          screen={isSellModalOpen ? "sell_form" : "dashboard"}
+          onActions={handleAgentActions}
+          onClose={() => setIsVoiceAssistantOpen(false)}
+        />
+      )}
 
     </div>
   );
