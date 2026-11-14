@@ -61,6 +61,17 @@ const RESPONSE_SCHEMA = {
               farmLocation: { type: Type.STRING, nullable: true },
               notes: { type: Type.STRING, nullable: true },
             },
+            // every key is required (null when not mentioned) — otherwise some models silently skip values
+            required: [
+              "productId",
+              "bagCount",
+              "bagWeightKg",
+              "qualityGrade",
+              "moisturePercent",
+              "expectedPricePerQuintal",
+              "farmLocation",
+              "notes",
+            ],
           },
         },
         required: ["type"],
@@ -92,6 +103,9 @@ WHAT YOU CAN DO (return these in "actions"):
 - submit_sell_form: submit the Sell form. ONLY when the user clearly says to submit / list / post / confirm. Before submitting, briefly read back crop, bags and price.
 - navigate: go to page "dashboard", "profile" or "admin".
 - If the user asks to sell or fill details while the form is closed, return open_sell_form first and then fill_sell_form.
+- Put EVERY value the user gave into ONE fill_sell_form action. Your reply must only claim values that are in that action.
+  Example — user: "मुझे 50 बोरी शरबती गेहूं 2900 रुपये क्विंटल में बेचना है" →
+  actions: [{"type":"open_sell_form"},{"type":"fill_sell_form","fields":{"productId":"wheat-sharbati","bagCount":50,"expectedPricePerQuintal":2900}}]
 - For questions (mandi prices, how to use the app) just answer in "reply" with no actions. Use the mandi rates below; never invent prices.
 - If something needed is missing (e.g. the crop), ask for it in the reply.
 - Never ask for or handle passwords, OTPs, bank or Aadhaar numbers.
@@ -108,7 +122,11 @@ TODAY'S MANDI RATES (₹ per quintal):
 ${rates || "- (none provided)"}`;
 }
 
-const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
+// Models sometimes send numbers as strings ("50", "2,900") — accept those too.
+const num = (v) => {
+  if (typeof v === "string") v = Number(v.replace(/[,\s₹]/g, ""));
+  return typeof v === "number" && Number.isFinite(v) ? v : undefined;
+};
 const str = (v) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
 
 /** Drop anything invalid so the frontend only ever receives safe, well-formed actions. */
@@ -123,13 +141,17 @@ function sanitizeActions(rawActions, ctx) {
     }
     if (a.type === "fill_sell_form") {
       const f = a.fields ?? {};
+      const bags = num(f.bagCount);
+      const bagKg = num(f.bagWeightKg);
+      const moisture = num(f.moisturePercent);
+      const price = num(f.expectedPricePerQuintal);
       const fields = {
         productId: productIds.has(f.productId) ? f.productId : undefined,
-        bagCount: num(f.bagCount) && f.bagCount > 0 ? Math.round(f.bagCount) : undefined,
-        bagWeightKg: num(f.bagWeightKg) && f.bagWeightKg > 0 ? f.bagWeightKg : undefined,
+        bagCount: bags > 0 ? Math.round(bags) : undefined,
+        bagWeightKg: bagKg > 0 ? bagKg : undefined,
         qualityGrade: QUALITY_GRADES.includes(f.qualityGrade) ? f.qualityGrade : undefined,
-        moisturePercent: num(f.moisturePercent) && f.moisturePercent >= 0 && f.moisturePercent <= 100 ? f.moisturePercent : undefined,
-        expectedPricePerQuintal: num(f.expectedPricePerQuintal) && f.expectedPricePerQuintal > 0 ? f.expectedPricePerQuintal : undefined,
+        moisturePercent: moisture >= 0 && moisture <= 100 ? moisture : undefined,
+        expectedPricePerQuintal: price > 0 ? price : undefined,
         farmLocation: str(f.farmLocation),
         notes: str(f.notes),
       };
@@ -149,6 +171,18 @@ function sanitizeActions(rawActions, ctx) {
  */
 export async function runAgent({ message, audioBase64, mimeType, history = [], context = {} }) {
   const ai = getClient();
+
+  // Optional dedicated speech-to-text model (e.g. gemini-3.5-transcribe).
+  // Without it, the agent model listens to the audio itself.
+  const sttModel = process.env.GEMINI_STT_MODEL?.trim();
+  if (audioBase64 && sttModel) {
+    const heard = await transcribeAudio(audioBase64, mimeType, sttModel);
+    if (!heard) {
+      return { transcript: "", language: "en-IN", reply: "Sorry, I couldn't hear that. Please try again.", actions: [] };
+    }
+    message = [heard, message].filter(Boolean).join("\n");
+    audioBase64 = undefined;
+  }
 
   const contents = history.slice(-10).map((h) => ({
     role: h.role === "assistant" ? "model" : "user",
@@ -180,6 +214,8 @@ export async function runAgent({ message, audioBase64, mimeType, history = [], c
     throw friendlyGeminiError(err, model);
   }
 
+  if (process.env.DEBUG_AGENT === "1") console.log("[agent raw]", response.text);
+
   let parsed;
   try {
     parsed = JSON.parse(response.text ?? "{}");
@@ -195,6 +231,30 @@ export async function runAgent({ message, audioBase64, mimeType, history = [], c
     reply: str(parsed.reply) ?? "",
     actions: sanitizeActions(parsed.actions, context),
   };
+}
+
+/** Speech → text in the speaker's own script (any Indian language or English). */
+async function transcribeAudio(audioBase64, mimeType, model) {
+  const ai = getClient();
+  try {
+    const response = await ai.models.generateContent({
+      model,
+      contents: [
+        {
+          role: "user",
+          parts: [
+            { inlineData: { mimeType: mimeType || "audio/wav", data: audioBase64 } },
+            {
+              text: "Transcribe this speech exactly, in the script of the language spoken (Hindi, Telugu, Tamil, Kannada, English, mixed, etc.). Return ONLY the transcript.",
+            },
+          ],
+        },
+      ],
+    });
+    return (response.text ?? "").trim();
+  } catch (err) {
+    throw friendlyGeminiError(err, model);
+  }
 }
 
 /** Text → speech. Returns a WAV file (base64) the browser can play directly. */
