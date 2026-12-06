@@ -1,4 +1,13 @@
 import { GoogleGenAI, Type } from "@google/genai";
+import { inRightScript } from "./translate.js";
+
+// Languages the website offers. The agent may reply only in English or the selected one.
+const LANG_NAMES = {
+  en: "English", hi: "Hindi", te: "Telugu", ta: "Tamil", kn: "Kannada", ml: "Malayalam",
+  mr: "Marathi", gu: "Gujarati", pa: "Punjabi", bn: "Bengali", or: "Odia",
+};
+const INDIC_RE = /[ऀ-෿]/;
+const selectedLang = (ctx) => (LANG_NAMES[ctx?.uiLanguage] ? ctx.uiLanguage : "en");
 
 let client = null;
 
@@ -41,6 +50,11 @@ const RESPONSE_SCHEMA = {
       type: Type.STRING,
       description: "Short spoken-style reply to the user, in the SAME language and script the user used.",
     },
+    replyRoman: {
+      type: Type.STRING,
+      description:
+        "The same reply written in plain English/Latin letters exactly as it is pronounced (romanized, e.g. 'Theek hai, maine form bhar diya'), so an Indian-English voice can read it aloud. Write numbers as digits. If the reply is already English, repeat it.",
+    },
     actions: {
       type: Type.ARRAY,
       items: {
@@ -78,22 +92,32 @@ const RESPONSE_SCHEMA = {
       },
     },
   },
-  required: ["transcript", "language", "reply", "actions"],
+  required: ["transcript", "language", "reply", "replyRoman", "actions"],
 };
+
+function languageRules(ctx) {
+  const sel = selectedLang(ctx);
+  if (sel === "en") {
+    return `- The website language is English. Reply ONLY in English, whatever language the user speaks.
+- Set "language" to "en-IN".`;
+  }
+  const name = LANG_NAMES[sel];
+  return `- You may use ONLY two languages: English or ${name} (the language the user selected on the website). Never reply in any other language.
+- If the user speaks or types in English, reply in English. In EVERY other case (${name}, or any other language), reply in ${name}, written in ${name} script.
+- Set "language" to "en-IN" when replying in English, otherwise "${sel}-IN".`;
+}
 
 function buildSystemPrompt(ctx) {
   const products = (ctx.products ?? [])
     .map((p) => `- ${p.id}: ${p.name} (${p.category}, suggested ₹${p.suggestedMandiRate}/qtl, bag ${p.standardBagWeight} kg)`)
     .join("\n");
-  const rates = (ctx.mandiRates ?? [])
-    .map((r) => `- ${r.commodity} @ ${r.marketName}, ${r.state}: ₹${r.todayPrice}/qtl (${r.trend}, ${r.changePercent}%)`)
-    .join("\n");
+  const rates = (ctx.mandiLines ?? []).join("\n");
 
   return `You are "Krishi AI", the voice assistant of HarvestBridge, a marketplace where Indian farmers sell harvest directly to buyers.
 
-LANGUAGE RULES (most important):
-- The user may speak or type in ANY language (Hindi, Telugu, Tamil, Kannada, Malayalam, Marathi, Punjabi, Gujarati, Bengali, Odia, English, mixed "Hinglish", etc.).
-- Detect the language and ALWAYS reply in that same language and script. Keep replies short (1-3 sentences), warm and simple — many users are farmers with little reading habit.
+LANGUAGE RULES (most important, never break them):
+${languageRules(ctx)}
+- Keep replies short (1-3 sentences), warm and simple — many users are farmers with little reading habit.
 - Numbers the user says in words (e.g. "सौ बोरी", "ఏభై కిలోలు") must be converted to digits in the form fields.
 - Form field values (location, notes) may stay in the user's language.
 
@@ -106,7 +130,7 @@ WHAT YOU CAN DO (return these in "actions"):
 - Put EVERY value the user gave into ONE fill_sell_form action. Your reply must only claim values that are in that action.
   Example — user: "मुझे 50 बोरी शरबती गेहूं 2900 रुपये क्विंटल में बेचना है" →
   actions: [{"type":"open_sell_form"},{"type":"fill_sell_form","fields":{"productId":"wheat-sharbati","bagCount":50,"expectedPricePerQuintal":2900}}]
-- For questions (mandi prices, how to use the app) just answer in "reply" with no actions. Use the mandi rates below; never invent prices.
+- For questions (mandi prices, how to use the app) just answer in "reply" with no actions. Use the live mandi prices below; never invent prices.
 - If something needed is missing (e.g. the crop), ask for it in the reply.
 - Never ask for or handle passwords, OTPs, bank or Aadhaar numbers.
 
@@ -118,8 +142,15 @@ CURRENT STATE:
 PRODUCTS (valid productId values):
 ${products || "- (none provided)"}
 
-TODAY'S MANDI RATES (₹ per quintal):
-${rates || "- (none provided)"}`;
+LIVE MANDI PRICES (government APMC market data, ₹ per quintal, one modal price per line):
+${rates || "- (not available right now)"}
+
+HOW TO ANSWER PRICE QUESTIONS:
+- Quote ONLY prices that appear in the list above, with the market name and the arrival date.
+- The data can be a few days old. Always say the arrival date when you quote a price.
+- If the crop is not in the list, say it is not listed in today's data and suggest crops that are (e.g. tomato, onion, potato). Never invent a price.
+- Do not claim price rises or falls: each line has only one price, with no trend.
+- Answer in the farmer's language and keep it short.`;
 }
 
 // Models sometimes send numbers as strings ("50", "2,900") — accept those too.
@@ -178,7 +209,8 @@ export async function runAgent({ message, audioBase64, mimeType, history = [], c
   if (audioBase64 && sttModel) {
     const heard = await transcribeAudio(audioBase64, mimeType, sttModel);
     if (!heard) {
-      return { transcript: "", language: "en-IN", reply: "Sorry, I couldn't hear that. Please try again.", actions: [] };
+      const sorry = "Sorry, I couldn't hear that. Please try again.";
+      return { transcript: "", language: "en-IN", reply: sorry, replyRoman: sorry, actions: [] };
     }
     message = [heard, message].filter(Boolean).join("\n");
     audioBase64 = undefined;
@@ -197,10 +229,14 @@ export async function runAgent({ message, audioBase64, mimeType, history = [], c
   if (message) userParts.push({ text: message });
   contents.push({ role: "user", parts: userParts });
 
-  const model = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
-  let response;
-  try {
-    response = await ai.models.generateContent({
+  const primary = process.env.GEMINI_MODEL?.trim() || "gemini-3.8-flash";
+  // comma-separated, tried in order when the main model is busy or unavailable
+  const fallbacks = (process.env.GEMINI_FALLBACK_MODEL || "")
+    .split(",")
+    .map((m) => m.trim())
+    .filter((m) => m && m !== primary);
+  const request = (model) =>
+    ai.models.generateContent({
       model,
       contents,
       config: {
@@ -210,9 +246,29 @@ export async function runAgent({ message, audioBase64, mimeType, history = [], c
         temperature: 0.3,
       },
     });
-  } catch (err) {
-    throw friendlyGeminiError(err, model);
+
+  // Busy/overloaded model or a network blip: retry once, then try the fallback model.
+  const attempts = [primary, primary, ...fallbacks];
+  let response;
+  let lastErr;
+  for (let i = 0; i < attempts.length; i++) {
+    try {
+      response = await request(attempts[i]);
+      if (i > 0) console.log(`[agent] answered by ${attempts[i]}`);
+      break;
+    } catch (err) {
+      lastErr = err;
+      const missing = isModelMissing(err);
+      if (!missing && !isTransient(err)) throw friendlyGeminiError(err, attempts[i]); // e.g. bad key: don't retry
+      // a retired model is never retried — skip ahead to the next different model
+      if (missing) while (attempts[i + 1] === attempts[i]) i++;
+      const next = attempts[i + 1];
+      if (!next) throw friendlyGeminiError(err, attempts[i]);
+      console.warn(`[agent] ${attempts[i]}: ${missing ? "unavailable" : "busy"} → trying ${next}`);
+      if (!missing) await new Promise((r) => setTimeout(r, 800));
+    }
   }
+  if (!response) throw friendlyGeminiError(lastErr, primary);
 
   if (process.env.DEBUG_AGENT === "1") console.log("[agent raw]", response.text);
 
@@ -225,12 +281,72 @@ export async function runAgent({ message, audioBase64, mimeType, history = [], c
     throw err;
   }
 
+  const transcript = str(parsed.transcript) ?? message ?? "";
+  let reply = str(parsed.reply) ?? "";
+  let replyRoman = str(parsed.replyRoman) ?? reply;
+
+  // Hard rule: only English or the selected language. English question -> English, anything else -> selected.
+  const sel = selectedLang(context);
+  const userSpokeEnglish = !INDIC_RE.test(transcript) && /[A-Za-z]{2,}/.test(transcript);
+  const target = sel === "en" || userSpokeEnglish ? "en" : sel;
+  const replyOk = target === "en" ? !INDIC_RE.test(reply) : inRightScript(target, reply);
+  if (reply && !replyOk) {
+    const fixed = await rewriteReply(reply, target).catch((e) => {
+      console.warn("[agent] could not rewrite reply into", target, e.message);
+      return null;
+    });
+    if (fixed) ({ reply, replyRoman } = fixed);
+    console.log(`[agent] reply was in the wrong language; rewritten into ${LANG_NAMES[target]}`);
+  }
+
   return {
-    transcript: str(parsed.transcript) ?? message ?? "",
-    language: str(parsed.language) ?? "en-IN",
-    reply: str(parsed.reply) ?? "",
+    transcript,
+    language: `${target}-IN`,
+    reply,
+    replyRoman,
     actions: sanitizeActions(parsed.actions, context),
   };
+}
+
+/** Rewrite a reply into exactly one allowed language (used when the model picked the wrong one). */
+async function rewriteReply(text, target) {
+  const ai = getClient();
+  const name = LANG_NAMES[target];
+  const models = [
+    process.env.GEMINI_MODEL?.trim() || "gemini-3.8-flash",
+    ...(process.env.GEMINI_FALLBACK_MODEL || "").split(",").map((m) => m.trim()).filter(Boolean),
+  ];
+  let lastErr;
+  for (const model of models) {
+    try {
+      const res = await ai.models.generateContent({
+        model,
+        contents: `Rewrite this assistant reply in ${name}${target === "en" ? "" : ` (${name} script)`}. Keep the meaning, numbers and ₹ amounts exactly. Keep it short and simple.
+
+Reply:
+${text}`,
+        config: {
+          temperature: 0.2,
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              reply: { type: Type.STRING },
+              replyRoman: { type: Type.STRING, description: "The same reply in English/Latin letters as pronounced." },
+            },
+            required: ["reply", "replyRoman"],
+          },
+        },
+      });
+      const j = JSON.parse(res.text ?? "{}");
+      const ok = target === "en" ? !INDIC_RE.test(j.reply ?? "") : inRightScript(target, j.reply ?? "");
+      if (j.reply && ok) return { reply: j.reply.trim(), replyRoman: (j.replyRoman || j.reply).trim() };
+      lastErr = new Error("rewrite came back in the wrong language");
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw lastErr;
 }
 
 /** Speech → text in the speaker's own script (any Indian language or English). */
@@ -314,15 +430,32 @@ function pcmToWav(pcm, sampleRate, channels = 1, bitsPerSample = 16) {
   return Buffer.concat([header, pcm]);
 }
 
+/** Errors worth retrying: overloaded model (503), server hiccups (500/504) and network drops. */
+function isTransient(err) {
+  const raw = err?.message || String(err);
+  return /UNAVAILABLE|high demand|overloaded|"code":\s*50[034]|fetch failed|ECONNRESET|ETIMEDOUT|EAI_AGAIN/i.test(raw);
+}
+
+function isModelMissing(err) {
+  return /NOT_FOUND|no longer available|not found|is not supported/i.test(err?.message || String(err));
+}
+
 function friendlyGeminiError(err, model) {
   const raw = err?.message || String(err);
   const out = new Error(raw);
   out.status = 502;
+  out.raw = raw.slice(0, 600); // Google's original message, shown in the server log
   if (/API key not valid|API_KEY_INVALID|PERMISSION_DENIED/i.test(raw)) {
     out.message = "Gemini rejected the API key. Check GEMINI_API_KEY in backend/.env.";
     out.status = 401;
   } else if (/not found|is not supported|NOT_FOUND/i.test(raw)) {
     out.message = `Model "${model}" is not available for this key. Run "npm run models" in the backend folder and set a model from that list in .env.`;
+  } else if (/UNAVAILABLE|high demand|overloaded/i.test(raw)) {
+    out.message = "Gemini is very busy right now. Please try again in a moment.";
+    out.status = 503;
+  } else if (/fetch failed|ENOTFOUND|ECONNRESET|ETIMEDOUT|EAI_AGAIN|network/i.test(raw)) {
+    out.message = "Couldn't reach Google Gemini — check the internet connection and try again.";
+    out.status = 503;
   } else if (/quota|RESOURCE_EXHAUSTED|429/i.test(raw)) {
     out.message = "Gemini quota or rate limit reached. Wait a minute and try again.";
     out.status = 429;

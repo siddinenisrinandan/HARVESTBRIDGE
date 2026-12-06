@@ -47,6 +47,16 @@ export function dbStatus() {
   return status;
 }
 
+/** The connection pool, or a clear 503 error when PostgreSQL isn't connected. */
+export function requireDb() {
+  if (!pool || status.state !== "connected") {
+    const err = new Error("The database is not connected. Set DATABASE_URL in backend/.env and restart.");
+    err.status = 503;
+    throw err;
+  }
+  return pool;
+}
+
 /** Save one exchange. Never throws — logging must not break the agent. */
 export async function saveExchange({ sessionId, language, userText, replyText, actions, screen }) {
   if (!pool || status.state !== "connected") return;
