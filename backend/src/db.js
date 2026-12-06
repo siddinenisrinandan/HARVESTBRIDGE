@@ -28,7 +28,14 @@ export async function initDb() {
     console.log("[db] DATABASE_URL not set — running without PostgreSQL.");
     return;
   }
-  pool = new pg.Pool({ connectionString: url, max: 5 });
+  // Hosted databases (Supabase, Render) need SSL; a local database does not.
+  const local = /@(localhost|127\.0\.0\.1)(:|\/)/.test(url);
+  const connectionString = local ? url : url.replace(/([?&])sslmode=[^&]*&?/, "$1").replace(/[?&]$/, "");
+  pool = new pg.Pool({
+    connectionString,
+    max: 5,
+    ssl: local ? false : { rejectUnauthorized: false },
+  });
   pool.on("error", (err) => {
     console.error("[db] pool error:", err.message);
     status = { state: "error", error: err.message };
