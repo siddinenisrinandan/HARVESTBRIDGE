@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { CheckCircle2, XCircle, Phone, Mail, Loader2, Trophy, Inbox } from "lucide-react";
+import { CheckCircle2, XCircle, Phone, Mail, Loader2, Trophy, Inbox, BadgeIndianRupee } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth, type BuyerOffer } from "@/context/AuthContext";
 import { Button } from "@/components/ui/button";
@@ -33,9 +33,29 @@ export const ListingRequestsDialog: React.FC<{
   listing: GoodsListing | null;
   onOpenChange: (open: boolean) => void;
 }> = ({ listing, onOpenChange }) => {
-  const { decideOffer } = useAuth();
+  const { decideOffer, updateListing, listings } = useAuth();
   const requests = useListingOffers(listing?.id ?? "");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [confirmSold, setConfirmSold] = useState(false);
+  const [selling, setSelling] = useState(false);
+  // use the live copy so the status updates while the window is open
+  const live = listings.find((l) => l.id === listing?.id) ?? listing;
+  const isSold = live?.status === "sold";
+  const hasAccepted = requests.some((o) => o.status === "accepted");
+
+  const markSold = async () => {
+    if (!live) return;
+    setSelling(true);
+    try {
+      await updateListing(live.id, { status: "sold" });
+      toast.success(`${live.cropName} marked as sold`);
+      setConfirmSold(false);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not save. Please try again.");
+    } finally {
+      setSelling(false);
+    }
+  };
 
   const decide = async (o: BuyerOffer, decision: "accepted" | "rejected") => {
     setBusyId(o.id);
@@ -52,7 +72,13 @@ export const ListingRequestsDialog: React.FC<{
   const best = requests[0];
 
   return (
-    <Dialog open={!!listing} onOpenChange={onOpenChange}>
+    <Dialog
+      open={!!listing}
+      onOpenChange={(o) => {
+        if (!o) setConfirmSold(false);
+        onOpenChange(o);
+      }}
+    >
       <DialogContent className="w-[calc(100vw-1.5rem)] max-h-[90dvh] overflow-y-auto [&>*]:min-w-0 max-w-lg rounded-3xl p-5 sm:p-6">
         {listing && (
           <>
@@ -113,7 +139,9 @@ export const ListingRequestsDialog: React.FC<{
                         Total: <span className="font-bold text-zinc-800 dark:text-zinc-200">{inr(o.tonnes * 10 * o.pricePerQuintal)}</span>
                       </p>
 
-                      {o.status === "awaiting_farmer" ? (
+                      {o.status === "awaiting_farmer" && isSold ? (
+                        <p className="text-xs font-bold text-zinc-400">Lot sold: no answer needed</p>
+                      ) : o.status === "awaiting_farmer" ? (
                         <div className="grid grid-cols-2 gap-2">
                           <Button
                             type="button"
@@ -168,6 +196,38 @@ export const ListingRequestsDialog: React.FC<{
                 })}
               </ul>
             )}
+
+            {/* finish the deal */}
+            <div className="pt-3 border-t border-zinc-100 dark:border-zinc-800">
+              {isSold ? (
+                <p className="flex items-center justify-center gap-2 h-12 rounded-2xl bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 text-sm font-black">
+                  <BadgeIndianRupee className="w-5 h-5" /> Sold. Buyers no longer see this lot.
+                </p>
+              ) : confirmSold ? (
+                <div className="space-y-2">
+                  <p className="text-sm text-zinc-600 dark:text-zinc-300">
+                    Mark <b>{live?.cropName}</b> as sold? It will be removed from the buyers' list.
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Button type="button" variant="outline" onClick={() => setConfirmSold(false)} disabled={selling} className="h-11 rounded-xl font-bold">
+                      Cancel
+                    </Button>
+                    <Button type="button" onClick={markSold} disabled={selling} className="h-11 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white font-bold">
+                      {selling ? <Loader2 className="w-4 h-4 animate-spin" /> : "Yes, sold"}
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <Button
+                  type="button"
+                  variant={hasAccepted ? "default" : "outline"}
+                  onClick={() => setConfirmSold(true)}
+                  className={`w-full h-12 rounded-2xl font-bold gap-2 ${hasAccepted ? "bg-zinc-900 hover:bg-zinc-800 text-white" : ""}`}
+                >
+                  <BadgeIndianRupee className="w-5 h-5" /> Mark as sold
+                </Button>
+              )}
+            </div>
           </>
         )}
       </DialogContent>

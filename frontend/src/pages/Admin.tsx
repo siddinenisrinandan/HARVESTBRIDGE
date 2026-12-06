@@ -7,9 +7,7 @@ import {
   History,
   ShieldCheck,
   LogOut,
-  RotateCcw,
 } from "lucide-react";
-import { toast } from "sonner";
 import { useAuth } from "@/context/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -19,13 +17,12 @@ import { AdminListings } from "@/components/admin/AdminListings";
 import { AdminMandiRates } from "@/components/admin/AdminMandiRates";
 import { AdminUsers } from "@/components/admin/AdminUsers";
 import { AdminActivityLog } from "@/components/admin/AdminActivityLog";
-import { ConfirmDelete } from "@/components/admin/shared";
 
 const TAB_TRIGGER =
   "rounded-xl gap-1.5 text-xs sm:text-sm font-bold data-[state=active]:bg-[#1E5E3A] data-[state=active]:text-white";
 
 export const Admin: React.FC = () => {
-  const { isAdmin, adminLogout, resetDemoData, listings, mandiRates, platformUsers } = useAuth();
+  const { isAdmin, adminLogout, listings, mandiRates, platformUsers } = useAuth();
 
   if (!isAdmin) return <AdminLoginGate />;
 
@@ -43,21 +40,6 @@ export const Admin: React.FC = () => {
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <ConfirmDelete
-              title="Reset all demo data?"
-              description="Listings, mandi rates and users will be restored to the original sample data. Any changes made in this browser are lost."
-              onConfirm={() => {
-                resetDemoData();
-                toast.success("Demo data restored");
-              }}
-            >
-              <Button
-                variant="outline"
-                className="rounded-xl border-white/30 bg-white/10 hover:bg-white/20 text-white hover:text-white font-bold text-xs gap-1.5"
-              >
-                <RotateCcw className="w-4 h-4" /> Reset demo data
-              </Button>
-            </ConfirmDelete>
             <Button
               onClick={adminLogout}
               className="rounded-xl bg-white text-[#1B5E38] hover:bg-emerald-50 font-bold text-xs gap-1.5"

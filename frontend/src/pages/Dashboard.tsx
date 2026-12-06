@@ -59,9 +59,14 @@ export const Dashboard: React.FC = () => {
       acceptedPrice: accepted.length ? Math.max(...accepted.map((o) => o.pricePerQuintal)) : null,
     };
   };
+  // value of sold lots: the accepted buyers' totals, or the asking total if no offer was accepted
   const soldValue = myListings
     .filter((l) => l.status === "sold")
-    .reduce((s, l) => s + (Number(l.expectedTotalAmount) || 0), 0);
+    .reduce((s, l) => {
+      const accepted = offers.filter((o) => o.listingId === l.id && o.status === "accepted");
+      const dealTotal = accepted.reduce((t, o) => t + o.tonnes * 10 * o.pricePerQuintal, 0);
+      return s + (dealTotal || Number(l.expectedTotalAmount) || l.totalTonnes * 10 * l.expectedPricePerQuintal || 0);
+    }, 0);
   const [isSellModalOpen, setIsSellModalOpen] = useState(false);
   const [isVoiceAssistantOpen, setIsVoiceAssistantOpen] = useState(false);
   const [agentCommand, setAgentCommand] = useState<{ seq: number; actions: AgentAction[] }>();
@@ -276,6 +281,12 @@ export const Dashboard: React.FC = () => {
                         <div className="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-full bg-emerald-600 text-[10px] font-bold text-white shadow-xs">
                           {item.qualityGrade.split(" - ")[0]}
                         </div>
+
+                        {item.status === "sold" && (
+                          <div className="absolute inset-0 bg-black/45 flex items-center justify-center">
+                            <span className="px-4 py-1.5 rounded-xl bg-white text-zinc-900 text-sm font-black tracking-widest shadow">SOLD</span>
+                          </div>
+                        )}
 
                         {info.acceptedPrice !== null && (
                           <div className="absolute top-2.5 left-2.5 flex items-center gap-1 px-2.5 py-1 rounded-full bg-white text-[11px] font-black text-emerald-700 shadow">

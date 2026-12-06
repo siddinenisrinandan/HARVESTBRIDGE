@@ -119,7 +119,6 @@ export const authApi = {
 export const marketApi = {
   dataStatus: () => request<{ listings: number; mandiRates: number; users: number }>("GET", "/api/data-status"),
   seed: (payload: unknown) => request<{ seeded: Record<string, number> }>("POST", "/api/seed", payload),
-  reset: (payload: unknown) => request<{ ok: true }>("POST", "/api/reset", payload),
 
   listings: () => request<{ listings: unknown[] }>("GET", "/api/listings"),
   createListing: (doc: unknown, who?: SessionIdentity) => request<{ listing: unknown }>("POST", "/api/listings", doc, who),

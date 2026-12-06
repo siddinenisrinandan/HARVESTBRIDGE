@@ -9,9 +9,7 @@ import {
 } from "@/types/dashboard";
 import { LanguageCode } from "@/types/auth";
 import {
-  INITIAL_GOODS_LISTINGS,
   MANDI_PRICE_RATES,
-  INITIAL_PLATFORM_USERS,
 } from "@/lib/mockData";
 import { marketApi, setAdminPin, authApi, getSession, setSession, type Account, type ProfileUpdate } from "@/lib/marketApi";
 import { firebaseAuth, firebaseReady, googleProvider } from "@/lib/firebase";
@@ -105,7 +103,6 @@ interface AuthContextType {
   updatePlatformUser: (id: string, updated: Partial<PlatformUser>) => Promise<void>;
   deletePlatformUser: (id: string) => Promise<void>;
   adminActivity: AdminActivity[];
-  resetDemoData: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -191,18 +188,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, []);
 
-  // First run: if the database is empty, send the sample data once.
+  // First run: if there are no mandi reference rates yet, load the starter rates once.
+  // (No sample listings or users: every listing and account on the site is real.)
   useEffect(() => {
     (async () => {
       try {
         const status = await marketApi.dataStatus();
-        if (status.listings === 0 && status.mandiRates === 0 && status.users === 0) {
-          await marketApi.seed({
-            listings: INITIAL_GOODS_LISTINGS,
-            mandiRates: MANDI_PRICE_RATES,
-            users: INITIAL_PLATFORM_USERS,
-          });
-        }
+        if (status.mandiRates === 0) await marketApi.seed({ mandiRates: MANDI_PRICE_RATES });
       } catch {
         // server not reachable yet; the poll below will retry
       }
@@ -501,15 +493,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     refresh();
   };
 
-  const resetDemoData = async () => {
-    await marketApi.reset({
-      listings: INITIAL_GOODS_LISTINGS,
-      mandiRates: MANDI_PRICE_RATES,
-      users: INITIAL_PLATFORM_USERS,
-    });
-    refresh();
-  };
-
   return (
     <AuthContext.Provider
       value={{
@@ -547,7 +530,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         updatePlatformUser,
         deletePlatformUser,
         adminActivity,
-        resetDemoData,
       }}
     >
       {children}

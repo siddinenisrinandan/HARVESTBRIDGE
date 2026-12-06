@@ -211,6 +211,9 @@ export function mountMarketplace(app, { requireAdmin, requireUser, requireRole, 
     if (!row.listing || row.listing.farmerUid !== req.account.uid) {
       return res.status(403).json({ error: "You can only answer offers on your own listings." });
     }
+    if (row.listing.status === "sold") {
+      return res.status(409).json({ error: "This harvest is already sold." });
+    }
     if (row.offer.status !== "awaiting_farmer") {
       return res.status(409).json({ error: "You have already answered this offer." });
     }
@@ -264,29 +267,18 @@ export function mountMarketplace(app, { requireAdmin, requireUser, requireRole, 
     res.status(201).json({ ok: true });
   }));
 
-  // ---- first-run seed: any site sends its sample data, but only into EMPTY tables ----
+  // ---- first-run seed: starter mandi reference rates, only into an EMPTY table ----
+  // (Listings and users are never seeded: everything on the site comes from real accounts.)
   app.post("/api/seed", asyncRoute(async (req, res) => {
-    const { listings = [], mandiRates = [], users = [] } = req.body ?? {};
+    const mandiRates = Array.isArray(req.body?.mandiRates) ? req.body.mandiRates.slice(0, 200) : [];
     const seeded = {};
-    for (const [name, items] of [["listings", listings], ["mandiRates", mandiRates], ["users", users]]) {
-      if ((await count(name)) === 0 && Array.isArray(items)) {
-        for (const doc of items) await insert(name, doc);
-        seeded[name] = items.length;
+    if ((await count("mandiRates")) === 0) {
+      for (const doc of mandiRates) {
+        if (doc && typeof doc === "object" && typeof doc.id === "string") await insert("mandiRates", doc);
       }
+      seeded.mandiRates = mandiRates.length;
     }
     res.json({ seeded });
-  }));
-
-  // ---- admin "reset demo data": clears shared tables and loads the sample data again ----
-  app.post("/api/reset", requireAdmin, asyncRoute(async (req, res) => {
-    const { listings = [], mandiRates = [], users = [] } = req.body ?? {};
-    const db = requireDb();
-    await db.query("TRUNCATE mp_listings, mp_mandi_rates, mp_users, mp_offers");
-    for (const doc of listings) await insert("listings", doc);
-    for (const doc of mandiRates) await insert("mandiRates", doc);
-    for (const doc of users) await insert("users", doc);
-    await logActivity("Demo data reset", "Listings, mandi rates and users restored to defaults");
-    res.json({ ok: true });
   }));
 
   // ---- counts used by the sites to know whether to seed ----
