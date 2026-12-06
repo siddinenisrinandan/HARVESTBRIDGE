@@ -204,7 +204,15 @@ if (dbStatus().state === "connected") {
   await requireDb().query(AUTH_SCHEMA_SQL);
   console.log("[db] marketplace tables ready");
 }
-app.listen(PORT, () => {
+app.listen(PORT, (err) => {
+  if (err) {
+    console.error(
+      err.code === "EADDRINUSE"
+        ? `[api] Port ${PORT} is already in use: another backend is still running. Stop it (Ctrl+C in its terminal) and try again.`
+        : `[api] Could not start: ${err.message}`
+    );
+    process.exit(1);
+  }
   console.log(`HarvestBridge API on http://localhost:${PORT}`);
   console.log(`  Gemini: ${geminiConfigured() ? "configured" : "MISSING GEMINI_API_KEY"} · DB: ${dbStatus().state}`);
 });
