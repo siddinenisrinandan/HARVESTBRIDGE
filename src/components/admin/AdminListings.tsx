@@ -110,7 +110,61 @@ export const AdminListings: React.FC = () => {
         </Select>
       </div>
 
-      <div className="overflow-x-auto -mx-4 sm:mx-0">
+      {/* Phones: one card per listing */}
+      <ul className="md:hidden space-y-3">
+        {filtered.length === 0 && (
+          <li className="text-center text-sm text-zinc-500 py-8">No listings match these filters.</li>
+        )}
+        {filtered.map((l) => (
+          <li key={l.id} className="rounded-2xl border border-zinc-200 dark:border-zinc-800 p-3 space-y-3">
+            <div className="flex gap-3">
+              <img src={l.cropImage || l.bagImage} alt="" className="w-14 h-14 rounded-xl object-cover bg-zinc-100 shrink-0" />
+              <div className="min-w-0 flex-1">
+                <p className="font-bold text-sm text-zinc-900 dark:text-zinc-50 truncate">{l.cropName}</p>
+                <p className="text-xs text-zinc-500 truncate">{l.farmerName} · {l.farmerDistrict}</p>
+                <p className="text-xs text-zinc-700 dark:text-zinc-300 mt-0.5">
+                  {l.totalTonnes} t · {formatINR(l.expectedPricePerQuintal)}/qtl · <span className="font-bold">{formatINR(l.expectedTotalAmount)}</span>
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <Select
+                value={l.status}
+                onValueChange={(v) => {
+                  updateListing(l.id, { status: v as Status });
+                  toast.success(`${l.cropName} marked ${v.replace("_", " ")}`);
+                }}
+              >
+                <SelectTrigger className="h-10 flex-1 rounded-xl capitalize" aria-label="Status">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {STATUSES.map((st) => (
+                    <SelectItem key={st} value={st} className="capitalize">{st.replace("_", " ")}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Button variant="outline" size="icon" className="h-10 w-10 rounded-xl" aria-label="Edit listing" onClick={() => setEditing({ ...l })}>
+                <Pencil className="w-4 h-4" />
+              </Button>
+              <ConfirmDelete
+                title="Delete this listing?"
+                description={`${l.cropName} (${l.totalTonnes} t) by ${l.farmerName} will be removed from the marketplace. This cannot be undone.`}
+                onConfirm={() => {
+                  deleteListing(l.id);
+                  toast.success("Listing deleted");
+                }}
+              >
+                <Button variant="outline" size="icon" className="h-10 w-10 rounded-xl text-red-600" aria-label="Delete listing">
+                  <Trash2 className="w-4 h-4" />
+                </Button>
+              </ConfirmDelete>
+            </div>
+          </li>
+        ))}
+      </ul>
+
+      <div className="hidden md:block overflow-x-auto -mx-4 sm:mx-0">
         <Table>
           <TableHeader>
             <TableRow>
@@ -194,7 +248,7 @@ export const AdminListings: React.FC = () => {
       <p className="text-[11px] text-zinc-500">Showing {filtered.length} of {listings.length} listings</p>
 
       <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
-        <DialogContent className="rounded-2xl max-w-md">
+        <DialogContent className="w-[calc(100vw-1.5rem)] max-h-[90dvh] overflow-y-auto [&>*]:min-w-0 rounded-2xl max-w-md p-4 sm:p-6">
           <DialogHeader>
             <DialogTitle>Edit listing</DialogTitle>
             <DialogDescription>

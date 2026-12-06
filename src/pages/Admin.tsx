@@ -10,7 +10,6 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { toast } from "sonner";
-import { Navbar } from "@/components/harvest-bridge/Navbar";
 import { useAuth } from "@/context/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -32,8 +31,6 @@ export const Admin: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#F7F9F5] dark:bg-zinc-950 transition-colors">
-      <Navbar />
-
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
         <div className="rounded-3xl bg-gradient-to-br from-[#1E5E3A] to-[#13432a] text-white p-5 sm:p-7 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
           <div className="space-y-1.5">

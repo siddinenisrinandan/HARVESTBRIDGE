@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import {
   GoodsListing,
   MandiPriceRate,
@@ -11,16 +11,111 @@ import { LanguageCode } from "@/types/auth";
 import {
   INITIAL_GOODS_LISTINGS,
   MANDI_PRICE_RATES,
-  DEFAULT_FARMER_PROFILE,
-  DEFAULT_BUYER_PROFILE,
   INITIAL_PLATFORM_USERS,
 } from "@/lib/mockData";
+import { marketApi, setAdminPin, authApi, getSession, setSession, type Account, type ProfileUpdate } from "@/lib/marketApi";
+import { firebaseAuth, firebaseReady, googleProvider } from "@/lib/firebase";
+import {
+  signInWithPopup,
+  signOut as firebaseSignOut,
+  RecaptchaVerifier,
+  signInWithPhoneNumber,
+  type ConfirmationResult,
+} from "firebase/auth";
 
-// Demo-only admin PIN. This is checked in the browser, so it is NOT real security —
-// move admin auth to a server route (server/routes/api/) before going to production.
-const ADMIN_PIN: string = import.meta.env.VITE_ADMIN_PIN || "admin123";
+export interface CurrentUser {
+  /** Google account id (set after real sign-in) */
+  uid?: string;
+  photoUrl?: string;
+  name: string;
+  email: string;
+  phone: string;
+  role: "farmer" | "buyer";
+  farmerDetails?: FarmerProfileData;
+  buyerDetails?: BuyerProfileData;
+  /** the real account as stored on the server (provider, details, join date) */
+  account?: Account;
+}
 
-const loadJSON = <T,>(key: string, fallback: T): T => {
+export interface BuyerOffer {
+  id: string;
+  listingId: string;
+  cropName: string;
+  farmerName: string;
+  tonnes: number;
+  pricePerQuintal: number;
+  sentAt: string;
+  /** awaiting_farmer → accepted / rejected (decided by the farmer who owns the listing) */
+  status: "awaiting_farmer" | "accepted" | "rejected" | string;
+  decidedAt?: string;
+  buyerEmail?: string;
+  buyerName?: string;
+  buyerPhone?: string;
+  buyerUid?: string;
+}
+
+/** Which website this is. Each site has one fixed role. */
+export type SiteRole = "farmer" | "buyer" | "admin";
+export const SITE: SiteRole = ((import.meta.env.VITE_SITE as string | undefined) || "farmer") as SiteRole;
+
+type NewListing = Omit<GoodsListing, "id" | "createdAt" | "buyerRequestsCount" | "status">;
+
+interface AuthContextType {
+  site: SiteRole;
+  currentUser: CurrentUser | null;
+  role: "farmer" | "buyer";
+  language: LanguageCode;
+  setLanguage: (lang: LanguageCode) => void;
+  logout: () => void;
+  /** checking: verifying a saved session · signedOut · needsProfile: Google OK, choose farmer/buyer · signedIn */
+  authStatus: "checking" | "signedOut" | "needsProfile" | "signedIn";
+  /** account waiting for its first-time profile (farmer/buyer, phone…) */
+  pendingAccount: Account | null;
+  googleReady: boolean;
+  signInWithGoogle: () => Promise<void>;
+  /** step 1: send an OTP by SMS to a 10-digit Indian mobile number */
+  sendPhoneCode: (tenDigits: string) => Promise<void>;
+  /** step 2: check the 6-digit OTP and sign in */
+  confirmPhoneCode: (code: string) => Promise<void>;
+  finishProfile: (p: { role: "farmer" | "buyer"; name: string; phone: string; location: string }) => Promise<void>;
+  /** true when the shared server is reachable and data has loaded at least once */
+  online: boolean;
+  /** 'loading' until the first load finishes; 'error' if the server could not be reached before any data arrived */
+  dataStatus: "loading" | "ready" | "error";
+  listings: GoodsListing[];
+  addListing: (newListing: NewListing) => Promise<GoodsListing>;
+  updateListing: (id: string, updated: Partial<GoodsListing>) => Promise<void>;
+  deleteListing: (id: string) => Promise<void>;
+  offers: BuyerOffer[];
+  sendOffer: (offer: Omit<BuyerOffer, "id" | "sentAt" | "status" | "buyerEmail" | "buyerName">) => Promise<void>;
+  /** farmer accepts or rejects a buyer's offer on their own listing */
+  decideOffer: (offerId: string, decision: "accepted" | "rejected") => Promise<void>;
+  mandiRates: MandiPriceRate[];
+  /** save profile changes on the server (name, phone, location, farm / business details) */
+  saveProfile: (update: ProfileUpdate) => Promise<void>;
+
+  // ---- admin ----
+  isAdmin: boolean;
+  adminLogin: (pin: string) => Promise<boolean>;
+  adminLogout: () => void;
+  addMandiRate: (rate: Omit<MandiPriceRate, "id" | "trend" | "changePercent" | "updatedTime">) => Promise<void>;
+  updateMandiRate: (id: string, updated: Partial<MandiPriceRate>) => Promise<void>;
+  deleteMandiRate: (id: string) => Promise<void>;
+  platformUsers: PlatformUser[];
+  updatePlatformUser: (id: string, updated: Partial<PlatformUser>) => Promise<void>;
+  deletePlatformUser: (id: string) => Promise<void>;
+  adminActivity: AdminActivity[];
+  resetDemoData: () => Promise<void>;
+}
+
+const AuthContext = createContext<AuthContextType | undefined>(undefined);
+
+// Only the signed-in person and language stay in this browser; shared data lives on the server.
+const STORAGE_KEY_USER = "harvestbridge_user_v2";
+const STORAGE_KEY_LANG = "harvestbridge_lang_v2";
+const POLL_MS = 15_000;
+
+function loadLocal<T>(key: string, fallback: T): T {
   try {
     const saved = localStorage.getItem(key);
     if (saved) return JSON.parse(saved) as T;
@@ -28,21 +123,19 @@ const loadJSON = <T,>(key: string, fallback: T): T => {
     // fallback
   }
   return fallback;
-};
+}
 
-const saveJSON = (key: string, value: unknown) => {
+function saveLocal(key: string, value: unknown) {
   try {
     localStorage.setItem(key, JSON.stringify(value));
   } catch {
     // ignore
   }
-};
+}
 
 const withTrend = (rate: MandiPriceRate): MandiPriceRate => {
   const change =
-    rate.yesterdayPrice > 0
-      ? ((rate.todayPrice - rate.yesterdayPrice) / rate.yesterdayPrice) * 100
-      : 0;
+    rate.yesterdayPrice > 0 ? ((rate.todayPrice - rate.yesterdayPrice) / rate.yesterdayPrice) * 100 : 0;
   const changePercent = Math.round(change * 100) / 100;
   return {
     ...rate,
@@ -51,303 +144,164 @@ const withTrend = (rate: MandiPriceRate): MandiPriceRate => {
   };
 };
 
-export interface CurrentUser {
-  name: string;
-  email: string;
-  phone: string;
-  role: "farmer" | "buyer";
-  farmerDetails?: FarmerProfileData;
-  buyerDetails?: BuyerProfileData;
-}
-
-interface AuthContextType {
-  currentUser: CurrentUser | null;
-  role: "farmer" | "buyer";
-  language: LanguageCode;
-  setLanguage: (lang: LanguageCode) => void;
-  switchRole: (newRole: "farmer" | "buyer") => void;
-  login: (email: string, role?: "farmer" | "buyer", name?: string, phone?: string) => void;
-  logout: () => void;
-  listings: GoodsListing[];
-  addListing: (newListing: Omit<GoodsListing, "id" | "createdAt" | "buyerRequestsCount" | "status">) => GoodsListing;
-  mandiRates: MandiPriceRate[];
-  updateFarmerProfile: (updated: Partial<FarmerProfileData>) => void;
-  updateBuyerProfile: (updated: Partial<BuyerProfileData>) => void;
-
-  // ---- Admin ----
-  isAdmin: boolean;
-  adminLogin: (pin: string) => boolean;
-  adminLogout: () => void;
-  updateListing: (id: string, updated: Partial<GoodsListing>) => void;
-  deleteListing: (id: string) => void;
-  addMandiRate: (rate: Omit<MandiPriceRate, "id" | "trend" | "changePercent" | "updatedTime">) => void;
-  updateMandiRate: (id: string, updated: Partial<MandiPriceRate>) => void;
-  deleteMandiRate: (id: string) => void;
-  platformUsers: PlatformUser[];
-  updatePlatformUser: (id: string, updated: Partial<PlatformUser>) => void;
-  deletePlatformUser: (id: string) => void;
-  adminActivity: AdminActivity[];
-  resetDemoData: () => void;
-}
-
-const AuthContext = createContext<AuthContextType | undefined>(undefined);
-
-const STORAGE_KEY_USER = "harvestbridge_user_v2";
-const STORAGE_KEY_LISTINGS = "harvestbridge_listings_v2";
-const STORAGE_KEY_LANG = "harvestbridge_lang_v2";
-const STORAGE_KEY_MANDI = "harvestbridge_mandi_v1";
-const STORAGE_KEY_USERS = "harvestbridge_platform_users_v1";
-const STORAGE_KEY_ACTIVITY = "harvestbridge_admin_activity_v1";
-const STORAGE_KEY_ADMIN = "harvestbridge_is_admin_v1";
-
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [language, setLanguageState] = useState<LanguageCode>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY_LANG);
-      if (saved) return saved as LanguageCode;
-    } catch {
-      // fallback
-    }
-    return "en";
-  });
+  const [language, setLanguageState] = useState<LanguageCode>(() => loadLocal(STORAGE_KEY_LANG, "en" as LanguageCode));
 
+  // Signed in only with a session from the backend (issued after Google sign-in).
   const [currentUser, setCurrentUser] = useState<CurrentUser | null>(() => {
+    return getSession() ? loadLocal<CurrentUser | null>(STORAGE_KEY_USER, null) : null;
+  });
+
+  // On the farmer and buyer sites the role is fixed by the site itself.
+  const role: "farmer" | "buyer" = currentUser?.role ?? "farmer";
+
+  const [online, setOnline] = useState(false);
+  const [dataStatus, setDataStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [listings, setListings] = useState<GoodsListing[]>([]);
+  const [offers, setOffers] = useState<BuyerOffer[]>([]);
+  const [mandiRates, setMandiRates] = useState<MandiPriceRate[]>([]);
+  const [platformUsers, setPlatformUsers] = useState<PlatformUser[]>([]);
+  const [adminActivity, setAdminActivity] = useState<AdminActivity[]>([]);
+  const [isAdmin, setIsAdmin] = useState(false);
+
+  const isAdminRef = useRef(isAdmin);
+  isAdminRef.current = isAdmin;
+  const identity = { farmerName: currentUser?.farmerDetails?.name || currentUser?.name };
+  const identityRef = useRef(identity);
+  identityRef.current = identity;
+
+  // ---- loading shared data from the server ----
+  const refresh = useCallback(async () => {
     try {
-      const saved = localStorage.getItem(STORAGE_KEY_USER);
-      if (saved) {
-        return JSON.parse(saved);
+      const [l, o, m] = await Promise.all([marketApi.listings(), marketApi.offers(), marketApi.mandiRates()]);
+      setListings(l.listings as GoodsListing[]);
+      setOffers(o.offers as BuyerOffer[]);
+      setMandiRates(m.rates as MandiPriceRate[]);
+      if (isAdminRef.current) {
+        const [u, a] = await Promise.all([marketApi.users(), marketApi.activity()]);
+        setPlatformUsers(u.users as PlatformUser[]);
+        setAdminActivity(a.activity);
       }
+      setOnline(true);
+      setDataStatus("ready");
     } catch {
-      // fallback
+      setOnline(false);
+      // keep showing data we already have; only report an error if nothing ever loaded
+      setDataStatus((prev) => (prev === "ready" ? "ready" : "error"));
     }
-    // Default logged in user for seamless experience (Farmer Sreenandan)
-    return {
-      name: DEFAULT_FARMER_PROFILE.name,
-      email: DEFAULT_FARMER_PROFILE.email,
-      phone: DEFAULT_FARMER_PROFILE.phone,
-      role: "farmer",
-      farmerDetails: DEFAULT_FARMER_PROFILE,
-      buyerDetails: DEFAULT_BUYER_PROFILE,
-    };
-  });
+  }, []);
 
-  const [role, setRole] = useState<"farmer" | "buyer">(
-    currentUser?.role || "farmer"
-  );
+  // First run: if the database is empty, send the sample data once.
+  useEffect(() => {
+    (async () => {
+      try {
+        const status = await marketApi.dataStatus();
+        if (status.listings === 0 && status.mandiRates === 0 && status.users === 0) {
+          await marketApi.seed({
+            listings: INITIAL_GOODS_LISTINGS,
+            mandiRates: MANDI_PRICE_RATES,
+            users: INITIAL_PLATFORM_USERS,
+          });
+        }
+      } catch {
+        // server not reachable yet; the poll below will retry
+      }
+      refresh();
+    })();
+    const timer = window.setInterval(refresh, POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [refresh]);
 
-  const [listings, setListings] = useState<GoodsListing[]>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY_LISTINGS);
-      if (saved) return JSON.parse(saved);
-    } catch {
-      // fallback
-    }
-    return INITIAL_GOODS_LISTINGS;
-  });
+  // Admin data (users, activity) is loaded when the admin signs in too.
+  useEffect(() => {
+    if (isAdmin) refresh();
+  }, [isAdmin, refresh]);
 
-  const [mandiRates, setMandiRates] = useState<MandiPriceRate[]>(() =>
-    loadJSON(STORAGE_KEY_MANDI, MANDI_PRICE_RATES)
-  );
-  const [platformUsers, setPlatformUsers] = useState<PlatformUser[]>(() =>
-    loadJSON(STORAGE_KEY_USERS, INITIAL_PLATFORM_USERS)
-  );
-  const [adminActivity, setAdminActivity] = useState<AdminActivity[]>(() =>
-    loadJSON(STORAGE_KEY_ACTIVITY, [] as AdminActivity[])
-  );
-  const [isAdmin, setIsAdmin] = useState<boolean>(() =>
-    loadJSON(STORAGE_KEY_ADMIN, false)
-  );
-
-  const logActivity = (action: string, detail: string) => {
-    setAdminActivity((prev) => {
-      const entry: AdminActivity = {
-        id: `act-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        action,
-        detail,
-        at: new Date().toISOString(),
-      };
-      const updated = [entry, ...prev].slice(0, 200);
-      saveJSON(STORAGE_KEY_ACTIVITY, updated);
-      return updated;
-    });
-  };
-
-  const adminLogin = (pin: string) => {
-    if (pin !== ADMIN_PIN) return false;
-    setIsAdmin(true);
-    saveJSON(STORAGE_KEY_ADMIN, true);
-    logActivity("Admin sign-in", "Admin console unlocked");
-    return true;
-  };
-
-  const adminLogout = () => {
-    setIsAdmin(false);
-    saveJSON(STORAGE_KEY_ADMIN, false);
-  };
-
-  const updateListing = (id: string, updated: Partial<GoodsListing>) => {
-    setListings((prev) => {
-      const next = prev.map((l) => {
-        if (l.id !== id) return l;
-        const merged = { ...l, ...updated };
-        // keep derived totals consistent
-        merged.totalTonnes = Math.round((merged.totalQuantityKg / 1000) * 100) / 100;
-        merged.expectedTotalAmount = Math.round(
-          (merged.totalQuantityKg / 100) * merged.expectedPricePerQuintal
-        );
-        return merged;
-      });
-      saveJSON(STORAGE_KEY_LISTINGS, next);
-      return next;
-    });
-    const target = listings.find((l) => l.id === id);
-    logActivity(
-      "Listing updated",
-      `${target?.cropName ?? id}${updated.status ? ` → ${updated.status}` : ""}`
-    );
-  };
-
-  const deleteListing = (id: string) => {
-    const target = listings.find((l) => l.id === id);
-    setListings((prev) => {
-      const next = prev.filter((l) => l.id !== id);
-      saveJSON(STORAGE_KEY_LISTINGS, next);
-      return next;
-    });
-    logActivity("Listing removed", `${target?.cropName ?? id} by ${target?.farmerName ?? "unknown"}`);
-  };
-
-  const addMandiRate: AuthContextType["addMandiRate"] = (rate) => {
-    const newRate = withTrend({
-      ...rate,
-      id: `mandi-${Date.now()}`,
-      trend: "steady",
-      changePercent: 0,
-      updatedTime: "Just now",
-    });
-    setMandiRates((prev) => {
-      const next = [newRate, ...prev];
-      saveJSON(STORAGE_KEY_MANDI, next);
-      return next;
-    });
-    logActivity("Mandi rate added", `${rate.commodity} @ ${rate.marketName}`);
-  };
-
-  const updateMandiRate = (id: string, updated: Partial<MandiPriceRate>) => {
-    setMandiRates((prev) => {
-      const next = prev.map((r) =>
-        r.id === id ? withTrend({ ...r, ...updated, updatedTime: "Just now" }) : r
-      );
-      saveJSON(STORAGE_KEY_MANDI, next);
-      return next;
-    });
-    const target = mandiRates.find((r) => r.id === id);
-    logActivity(
-      "Mandi rate updated",
-      `${target?.commodity ?? id}${updated.todayPrice !== undefined ? ` → ₹${updated.todayPrice}/qtl` : ""}`
-    );
-  };
-
-  const deleteMandiRate = (id: string) => {
-    const target = mandiRates.find((r) => r.id === id);
-    setMandiRates((prev) => {
-      const next = prev.filter((r) => r.id !== id);
-      saveJSON(STORAGE_KEY_MANDI, next);
-      return next;
-    });
-    logActivity("Mandi rate removed", `${target?.commodity ?? id} @ ${target?.marketName ?? ""}`);
-  };
-
-  const updatePlatformUser = (id: string, updated: Partial<PlatformUser>) => {
-    const target = platformUsers.find((u) => u.id === id);
-    setPlatformUsers((prev) => {
-      const next = prev.map((u) => (u.id === id ? { ...u, ...updated } : u));
-      saveJSON(STORAGE_KEY_USERS, next);
-      return next;
-    });
-    const what =
-      updated.status !== undefined
-        ? updated.status === "suspended" ? "suspended" : "re-activated"
-        : updated.verified !== undefined
-          ? updated.verified ? "verified" : "unverified"
-          : "edited";
-    logActivity("User " + what, target?.name ?? id);
-  };
-
-  const deletePlatformUser = (id: string) => {
-    const target = platformUsers.find((u) => u.id === id);
-    setPlatformUsers((prev) => {
-      const next = prev.filter((u) => u.id !== id);
-      saveJSON(STORAGE_KEY_USERS, next);
-      return next;
-    });
-    logActivity("User removed", target?.name ?? id);
-  };
-
-  const resetDemoData = () => {
-    setListings(INITIAL_GOODS_LISTINGS);
-    setMandiRates(MANDI_PRICE_RATES);
-    setPlatformUsers(INITIAL_PLATFORM_USERS);
-    saveJSON(STORAGE_KEY_LISTINGS, INITIAL_GOODS_LISTINGS);
-    saveJSON(STORAGE_KEY_MANDI, MANDI_PRICE_RATES);
-    saveJSON(STORAGE_KEY_USERS, INITIAL_PLATFORM_USERS);
-    logActivity("Demo data reset", "Listings, mandi rates and users restored to defaults");
-  };
-
+  // ---- language & session ----
   const setLanguage = (lang: LanguageCode) => {
     setLanguageState(lang);
-    try {
-      localStorage.setItem(STORAGE_KEY_LANG, lang);
-    } catch {
-      // ignore
-    }
+    saveLocal(STORAGE_KEY_LANG, lang);
   };
 
-  const switchRole = (newRole: "farmer" | "buyer") => {
-    setRole(newRole);
-    if (currentUser) {
-      const updated = { ...currentUser, role: newRole };
-      setCurrentUser(updated);
-      try {
-        localStorage.setItem(STORAGE_KEY_USER, JSON.stringify(updated));
-      } catch {
-        // ignore
-      }
-    }
-  };
+  // ---------- real sign-in (Google via Firebase, checked by our backend) ----------
+  const [authStatus, setAuthStatus] = useState<AuthContextType["authStatus"]>(() =>
+    getSession() ? "checking" : "signedOut"
+  );
+  const [pendingAccount, setPendingAccount] = useState<Account | null>(null);
 
-  const login = (
-    email: string,
-    loginRole: "farmer" | "buyer" = "farmer",
-    name?: string,
-    phone?: string
-  ) => {
-    const isSpecificFarmer = email.toLowerCase() === "ssreenandan200@gmail.com";
-
-    const user: CurrentUser = {
-      name: isSpecificFarmer ? DEFAULT_FARMER_PROFILE.name : name || (loginRole === "farmer" ? "Sreenandan S" : "AgroBazaar Trader"),
-      email: email,
-      phone: isSpecificFarmer ? DEFAULT_FARMER_PROFILE.phone : phone || "+91 98450 12345",
-      role: loginRole,
+  const toCurrentUser = (a: Account): CurrentUser => {
+    const name = a.name || a.email || "HarvestBridge user";
+    const d = a.details ?? {};
+    return {
+      uid: a.uid,
+      photoUrl: a.photoUrl ?? undefined,
+      name,
+      email: a.email || "",
+      phone: a.phone || "",
+      role: (a.role ?? "farmer") as "farmer" | "buyer",
+      account: a,
+      // only the person's own data: anything they haven't filled in stays empty (no sample values)
       farmerDetails: {
-        ...DEFAULT_FARMER_PROFILE,
-        name: isSpecificFarmer ? DEFAULT_FARMER_PROFILE.name : name || DEFAULT_FARMER_PROFILE.name,
-        email: email,
+        name,
+        email: a.email || "",
+        phone: a.phone || "",
+        role: "farmer",
+        kisanId: "",
+        farmName: d.farmName || "",
+        village: d.village || "",
+        taluk: "",
+        district: a.location || "",
+        state: d.state || "",
+        pincode: "",
+        landSizeAcres: d.landSizeAcres || 0,
+        soilType: d.soilType || "",
+        irrigationSource: d.irrigationSource || "",
+        primaryCrops: d.primaryCrops || [],
+        bankAccountNumber: "",
+        ifscCode: "",
+        upiId: "",
+        aadhaarVerified: false,
+        kisanCreditCard: false,
+        totalSalesFormatted: "",
+        totalHarvestSoldTonnes: 0,
+        memberSince: a.createdAt || "",
       },
-      buyerDetails: DEFAULT_BUYER_PROFILE,
+      buyerDetails: {
+        name,
+        companyName: d.companyName || "",
+        email: a.email || "",
+        phone: a.phone || "",
+        role: "buyer",
+        buyerType: "Wholesale Mandi Trader",
+        gstin: d.gstin || "",
+        mandiLicenseNumber: d.mandiLicenseNumber || "",
+        operatingCities: [],
+        totalProcuredTonnes: 0,
+        totalOrdersCompleted: 0,
+        activePurchaseContracts: 0,
+        memberSince: a.createdAt || "",
+      },
     };
-
-    setCurrentUser(user);
-    setRole(loginRole);
-    try {
-      localStorage.setItem(STORAGE_KEY_USER, JSON.stringify(user));
-    } catch {
-      // ignore
-    }
   };
 
-  const logout = () => {
+  const applyAccount = (a: Account) => {
+    if (!a.role) {
+      setPendingAccount(a);
+      setAuthStatus("needsProfile");
+      return;
+    }
+    const user = toCurrentUser(a);
+    setCurrentUser(user);
+    saveLocal(STORAGE_KEY_USER, user);
+    setPendingAccount(null);
+    setAuthStatus("signedIn");
+  };
+
+  const clearSignIn = () => {
+    setSession(null);
     setCurrentUser(null);
+    setPendingAccount(null);
+    setAuthStatus("signedOut");
     try {
       localStorage.removeItem(STORAGE_KEY_USER);
     } catch {
@@ -355,86 +309,237 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const addListing = (
-    newListingData: Omit<GoodsListing, "id" | "createdAt" | "buyerRequestsCount" | "status">
-  ): GoodsListing => {
-    const newListing: GoodsListing = {
-      ...newListingData,
-      id: `list-${Date.now()}`,
-      createdAt: "Just now",
-      buyerRequestsCount: 0,
-      status: "active",
-    };
-
-    setListings((prev) => {
-      const updated = [newListing, ...prev];
+  // Check a saved session once when the site opens.
+  useEffect(() => {
+    if (!getSession()) {
       try {
-        localStorage.setItem(STORAGE_KEY_LISTINGS, JSON.stringify(updated));
+        localStorage.removeItem(STORAGE_KEY_USER); // old demo sign-ins are not valid any more
       } catch {
         // ignore
       }
-      return updated;
+      return;
+    }
+    authApi
+      .me()
+      .then(({ account }) => applyAccount(account))
+      .catch(() => clearSignIn());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const signInWithGoogle = async () => {
+    if (!firebaseAuth) throw new Error("Google sign-in is not set up yet.");
+    const cred = await signInWithPopup(firebaseAuth, googleProvider);
+    const idToken = await cred.user.getIdToken();
+    const { token, account } = await authApi.google(idToken);
+    setSession(token);
+    applyAccount(account);
+  };
+
+  // ---- phone OTP (Firebase sends the SMS; invisible reCAPTCHA blocks bots) ----
+  const phoneConfirm = React.useRef<ConfirmationResult | null>(null);
+  const recaptcha = React.useRef<RecaptchaVerifier | null>(null);
+
+  const resetRecaptcha = () => {
+    try {
+      recaptcha.current?.clear();
+    } catch {
+      // already gone
+    }
+    recaptcha.current = null;
+    document.getElementById("recaptcha-box")?.replaceChildren();
+  };
+
+  const sendPhoneCode = async (tenDigits: string) => {
+    if (!firebaseAuth) throw new Error("Phone sign-in is not set up yet.");
+    // A reCAPTCHA can only be drawn once per element, so every attempt gets a brand-new element.
+    resetRecaptcha();
+    const box = document.getElementById("recaptcha-box");
+    if (!box) throw new Error("Please reload the page and try again.");
+    const slot = document.createElement("div");
+    box.appendChild(slot);
+    recaptcha.current = new RecaptchaVerifier(firebaseAuth, slot, { size: "invisible" });
+    try {
+      phoneConfirm.current = await signInWithPhoneNumber(firebaseAuth, `+91${tenDigits}`, recaptcha.current);
+    } catch (err) {
+      resetRecaptcha();
+      throw err;
+    }
+  };
+
+  const confirmPhoneCode = async (code: string) => {
+    if (!phoneConfirm.current) throw new Error("Please request a new code.");
+    const cred = await phoneConfirm.current.confirm(code);
+    const idToken = await cred.user.getIdToken();
+    const { token, account } = await authApi.phone(idToken);
+    phoneConfirm.current = null;
+    resetRecaptcha(); // its box leaves the page after sign-in
+    setSession(token);
+    applyAccount(account);
+  };
+
+  const finishProfile: AuthContextType["finishProfile"] = async (p) => {
+    const { account } = await authApi.profile(p);
+    applyAccount(account);
+  };
+
+  const logout = () => {
+    authApi.logout().catch(() => null);
+    if (firebaseAuth) firebaseSignOut(firebaseAuth).catch(() => null);
+    clearSignIn();
+  };
+
+  // ---- farmer & buyer actions (saved on the server) ----
+  const addListing = async (data: NewListing): Promise<GoodsListing> => {
+    const { listing } = await marketApi.createListing(
+      { ...data, status: "active", buyerRequestsCount: 0 },
+      identityRef.current
+    );
+    const created = listing as GoodsListing;
+    setListings((prev) => [created, ...prev]);
+    return created;
+  };
+
+  const withTotals = (l: GoodsListing, patch: Partial<GoodsListing>): Partial<GoodsListing> => {
+    const next = { ...l, ...patch };
+    if (patch.totalQuantityKg === undefined && patch.expectedPricePerQuintal === undefined) return patch;
+    return {
+      ...patch,
+      totalTonnes: Math.round((next.totalQuantityKg / 1000) * 100) / 100,
+      expectedTotalAmount: Math.round((next.totalQuantityKg / 100) * next.expectedPricePerQuintal),
+    };
+  };
+
+  const updateListing = async (id: string, updated: Partial<GoodsListing>) => {
+    const current = listings.find((l) => l.id === id);
+    const patch = current ? withTotals(current, updated) : updated;
+    setListings((prev) => prev.map((l) => (l.id === id ? { ...l, ...patch } : l)));
+    try {
+      await marketApi.patchListing(id, patch, identityRef.current);
+    } finally {
+      refresh();
+    }
+  };
+
+  const deleteListing = async (id: string) => {
+    setListings((prev) => prev.filter((l) => l.id !== id));
+    try {
+      await marketApi.deleteListing(id, identityRef.current);
+    } finally {
+      refresh();
+    }
+  };
+
+  const sendOffer: AuthContextType["sendOffer"] = async (offer) => {
+    const { offer: saved } = await marketApi.createOffer({
+      ...offer,
+      buyerEmail: currentUser?.email,
+      buyerName: currentUser?.buyerDetails?.companyName || currentUser?.name,
     });
-
-    return newListing;
+    setOffers((prev) => [saved as BuyerOffer, ...prev]);
   };
 
-  const updateFarmerProfile = (updated: Partial<FarmerProfileData>) => {
-    if (!currentUser || !currentUser.farmerDetails) return;
-    const newDetails = { ...currentUser.farmerDetails, ...updated };
-    const newUser: CurrentUser = {
-      ...currentUser,
-      farmerDetails: newDetails,
-      name: newDetails.name,
-      email: newDetails.email,
-      phone: newDetails.phone,
-    };
-    setCurrentUser(newUser);
-    try {
-      localStorage.setItem(STORAGE_KEY_USER, JSON.stringify(newUser));
-    } catch {
-      // ignore
-    }
+  const decideOffer: AuthContextType["decideOffer"] = async (offerId, decision) => {
+    const { offer } = await marketApi.decideOffer(offerId, decision);
+    setOffers((prev) => prev.map((o) => (o.id === offerId ? (offer as BuyerOffer) : o)));
+    refresh(); // listing status may change to "in talks"
   };
 
-  const updateBuyerProfile = (updated: Partial<BuyerProfileData>) => {
-    if (!currentUser || !currentUser.buyerDetails) return;
-    const newDetails = { ...currentUser.buyerDetails, ...updated };
-    const newUser: CurrentUser = {
-      ...currentUser,
-      buyerDetails: newDetails,
-      name: newDetails.name,
-      email: newDetails.email,
-      phone: newDetails.phone,
-    };
-    setCurrentUser(newUser);
+  const saveProfile: AuthContextType["saveProfile"] = async (update) => {
+    const { account } = await authApi.profile(update);
+    applyAccount(account);
+  };
+
+  // ---- admin actions ----
+  const adminLogin = async (pin: string): Promise<boolean> => {
+    setAdminPin(pin);
     try {
-      localStorage.setItem(STORAGE_KEY_USER, JSON.stringify(newUser));
+      await marketApi.users(); // the server checks the PIN here
     } catch {
-      // ignore
+      setAdminPin(null);
+      return false;
     }
+    setIsAdmin(true);
+    await marketApi.activity().catch(() => null);
+    return true;
+  };
+
+  const adminLogout = () => {
+    setAdminPin(null);
+    setIsAdmin(false);
+  };
+
+  const addMandiRate: AuthContextType["addMandiRate"] = async (rate) => {
+    const doc = withTrend({ ...rate, id: "", trend: "steady", changePercent: 0, updatedTime: "Just now" });
+    const { rate: saved } = await marketApi.createRate({ ...doc, id: undefined });
+    setMandiRates((prev) => [saved as MandiPriceRate, ...prev]);
+    refresh();
+  };
+
+  const updateMandiRate = async (id: string, updated: Partial<MandiPriceRate>) => {
+    const current = mandiRates.find((r) => r.id === id);
+    const next = current ? withTrend({ ...current, ...updated, updatedTime: "Just now" }) : null;
+    const { rate } = await marketApi.patchRate(id, next ?? { ...updated, updatedTime: "Just now" });
+    setMandiRates((prev) => prev.map((r) => (r.id === id ? (rate as MandiPriceRate) : r)));
+    refresh();
+  };
+
+  const deleteMandiRate = async (id: string) => {
+    await marketApi.deleteRate(id);
+    setMandiRates((prev) => prev.filter((r) => r.id !== id));
+    refresh();
+  };
+
+  const updatePlatformUser = async (id: string, updated: Partial<PlatformUser>) => {
+    const { user } = await marketApi.patchUser(id, updated);
+    setPlatformUsers((prev) => prev.map((u) => (u.id === id ? (user as PlatformUser) : u)));
+    refresh();
+  };
+
+  const deletePlatformUser = async (id: string) => {
+    await marketApi.deleteUser(id);
+    setPlatformUsers((prev) => prev.filter((u) => u.id !== id));
+    refresh();
+  };
+
+  const resetDemoData = async () => {
+    await marketApi.reset({
+      listings: INITIAL_GOODS_LISTINGS,
+      mandiRates: MANDI_PRICE_RATES,
+      users: INITIAL_PLATFORM_USERS,
+    });
+    refresh();
   };
 
   return (
     <AuthContext.Provider
       value={{
+        site: SITE,
         currentUser,
         role,
         language,
         setLanguage,
-        switchRole,
-        login,
         logout,
+        authStatus,
+        pendingAccount,
+        googleReady: firebaseReady,
+        signInWithGoogle,
+        sendPhoneCode,
+        confirmPhoneCode,
+        finishProfile,
+        online,
+        dataStatus,
         listings,
         addListing,
+        updateListing,
+        deleteListing,
+        offers,
+        decideOffer,
+        sendOffer,
         mandiRates,
-        updateFarmerProfile,
-        updateBuyerProfile,
+        saveProfile,
         isAdmin,
         adminLogin,
         adminLogout,
-        updateListing,
-        deleteListing,
         addMandiRate,
         updateMandiRate,
         deleteMandiRate,

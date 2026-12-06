@@ -80,7 +80,65 @@ export const AdminUsers: React.FC = () => {
         </Select>
       </div>
 
-      <div className="overflow-x-auto -mx-4 sm:mx-0">
+      {/* Phones: one card per user */}
+      <ul className="md:hidden space-y-3">
+        {filtered.length === 0 && <li className="text-center text-sm text-zinc-500 py-8">No users match these filters.</li>}
+        {filtered.map((u) => (
+          <li key={u.id} className="rounded-2xl border border-zinc-200 dark:border-zinc-800 p-3 space-y-3">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 font-bold text-sm flex items-center justify-center shrink-0">
+                {u.name.charAt(0)}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="font-bold text-sm text-zinc-900 dark:text-zinc-50 truncate">{u.name}</p>
+                <p className="text-xs text-zinc-500 truncate">{u.email}</p>
+                <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                  <span className="text-[11px] font-bold capitalize px-2 py-0.5 rounded-lg bg-zinc-100 dark:bg-zinc-800">{u.role}</span>
+                  <StatusPill status={u.status} />
+                  <span className={`text-[11px] font-bold ${u.verified ? "text-emerald-700 dark:text-emerald-400" : "text-amber-700 dark:text-amber-400"}`}>
+                    {u.verified ? "Verified" : "Pending"}
+                  </span>
+                </div>
+              </div>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              <Button
+                variant="outline"
+                className="h-10 rounded-xl text-xs"
+                onClick={() => {
+                  updatePlatformUser(u.id, { verified: !u.verified });
+                  toast.success(`${u.name} ${u.verified ? "unverified" : "verified"}`);
+                }}
+              >
+                {u.verified ? "Unverify" : "Verify"}
+              </Button>
+              <Button
+                variant="outline"
+                className={`h-10 rounded-xl text-xs ${u.status === "active" ? "text-amber-700" : "text-emerald-700"}`}
+                onClick={() => {
+                  const next = u.status === "active" ? "suspended" : "active";
+                  updatePlatformUser(u.id, { status: next });
+                  toast.success(`${u.name} ${next === "suspended" ? "suspended" : "re-activated"}`);
+                }}
+              >
+                {u.status === "active" ? "Suspend" : "Activate"}
+              </Button>
+              <ConfirmDelete
+                title="Remove this user?"
+                description={`${u.name} (${u.email}) will be removed from the platform. Their existing listings stay until you delete them.`}
+                onConfirm={() => {
+                  deletePlatformUser(u.id);
+                  toast.success("User removed");
+                }}
+              >
+                <Button variant="outline" className="h-10 rounded-xl text-xs text-red-600">Remove</Button>
+              </ConfirmDelete>
+            </div>
+          </li>
+        ))}
+      </ul>
+
+      <div className="hidden md:block overflow-x-auto -mx-4 sm:mx-0">
         <Table>
           <TableHeader>
             <TableRow>

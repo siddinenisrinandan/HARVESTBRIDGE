@@ -13,10 +13,15 @@ export const AdminLoginGate: React.FC = () => {
   const [pin, setPin] = useState("");
   const [error, setError] = useState<string | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const [checking, setChecking] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!adminLogin(pin.trim())) {
-      setError("Incorrect admin PIN. Please try again.");
+    setChecking(true);
+    const ok = await adminLogin(pin.trim()).catch(() => false);
+    setChecking(false);
+    if (!ok) {
+      setError("Incorrect admin PIN, or the server is not reachable.");
       setPin("");
     }
   };
@@ -58,7 +63,7 @@ export const AdminLoginGate: React.FC = () => {
           </div>
           <Button
             type="submit"
-            disabled={!pin}
+            disabled={!pin || checking}
             className="w-full h-11 rounded-xl bg-[#1E5E3A] hover:bg-[#174a2d] text-white font-bold"
           >
             Unlock Admin Console

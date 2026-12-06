@@ -135,7 +135,48 @@ export const AdminMandiRates: React.FC = () => {
         </Button>
       </div>
 
-      <div className="overflow-x-auto -mx-4 sm:mx-0">
+      {/* Phones: one card per rate */}
+      <ul className="md:hidden space-y-3">
+        {filtered.length === 0 && <li className="text-center text-sm text-zinc-500 py-8">No mandi rates found.</li>}
+        {filtered.map((r) => (
+          <li key={r.id} className="rounded-2xl border border-zinc-200 dark:border-zinc-800 p-3">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="font-bold text-sm text-zinc-900 dark:text-zinc-50 truncate">{r.commodity}</p>
+                <p className="text-xs text-zinc-500 truncate">{r.marketName}, {r.state}</p>
+              </div>
+              <div className="text-right shrink-0">
+                <p className="font-black text-base text-zinc-900 dark:text-zinc-50">{formatINR(r.todayPrice)}</p>
+                <p className={`text-xs font-bold ${r.trend === "up" ? "text-emerald-600" : r.trend === "down" ? "text-red-600" : "text-zinc-500"}`}>
+                  {r.changePercent > 0 ? "+" : ""}{r.changePercent}%
+                </p>
+              </div>
+            </div>
+            <div className="mt-3 flex items-center justify-between gap-2">
+              <span className="text-xs text-zinc-500">{formatINR(r.minPrice)} – {formatINR(r.maxPrice)} · {r.updatedTime}</span>
+              <div className="flex gap-2 shrink-0">
+                <Button variant="outline" size="icon" className="h-10 w-10 rounded-xl" aria-label="Edit rate" onClick={() => openEdit(r)}>
+                  <Pencil className="w-4 h-4" />
+                </Button>
+                <ConfirmDelete
+                  title="Delete this mandi rate?"
+                  description={`${r.commodity} at ${r.marketName} will no longer appear on the price board.`}
+                  onConfirm={() => {
+                    deleteMandiRate(r.id);
+                    toast.success("Mandi rate deleted");
+                  }}
+                >
+                  <Button variant="outline" size="icon" className="h-10 w-10 rounded-xl text-red-600" aria-label="Delete rate">
+                    <Trash2 className="w-4 h-4" />
+                  </Button>
+                </ConfirmDelete>
+              </div>
+            </div>
+          </li>
+        ))}
+      </ul>
+
+      <div className="hidden md:block overflow-x-auto -mx-4 sm:mx-0">
         <Table>
           <TableHeader>
             <TableRow>
@@ -210,7 +251,7 @@ export const AdminMandiRates: React.FC = () => {
       </p>
 
       <Dialog open={!!form} onOpenChange={(o) => !o && setForm(null)}>
-        <DialogContent className="rounded-2xl max-w-lg">
+        <DialogContent className="w-[calc(100vw-1.5rem)] max-h-[90dvh] overflow-y-auto [&>*]:min-w-0 rounded-2xl max-w-lg p-4 sm:p-6">
           <DialogHeader>
             <DialogTitle>{form?.id ? "Edit mandi rate" : "Add mandi rate"}</DialogTitle>
           </DialogHeader>

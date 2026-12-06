@@ -8,9 +8,14 @@ export const LANGUAGES: LanguageOption[] = [
   { code: 'mr', label: 'Marathi', nativeLabel: 'मराठी' },
   { code: 'gu', label: 'Gujarati', nativeLabel: 'ગુજરાતી' },
   { code: 'ta', label: 'Tamil', nativeLabel: 'தமிழ்' },
+  { code: 'kn', label: 'Kannada', nativeLabel: 'ಕನ್ನಡ' },
+  { code: 'ml', label: 'Malayalam', nativeLabel: 'മലയാളം' },
+  { code: 'bn', label: 'Bengali', nativeLabel: 'বাংলা' },
+  { code: 'or', label: 'Odia', nativeLabel: 'ଓଡ଼ିଆ' },
 ];
 
-export const TRANSLATIONS: Record<LanguageCode, {
+// Hand-written sign-in page text; languages not listed here use English and the page translator.
+export const TRANSLATIONS: Partial<Record<LanguageCode, {
   taglineLeft: string;
   heroHeadline1: string;
   heroHeadline2: string;
@@ -46,7 +51,7 @@ export const TRANSLATIONS: Record<LanguageCode, {
   buyer: string;
   compulsoryBadge: string;
   agreeTerms: string;
-}> = {
+}>> = {
   en: {
     taglineLeft: "HARVEST BRIDGE",
     heroHeadline1: "Growing Together,",

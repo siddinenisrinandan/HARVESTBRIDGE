@@ -14,14 +14,17 @@ import {
 import { MandiPriceRate, CropCategory } from "@/types/dashboard";
 import { useAuth } from "@/context/AuthContext";
 import { SpeakerButton } from "./SpeakerButton";
+import { LiveMandiPrices } from "./LiveMandiPrices";
 
 export const PriceRateBoard: React.FC = () => {
   const { mandiRates, language } = useAuth();
   const [selectedCategory, setSelectedCategory] = useState<CropCategory | "all">("all");
   const [searchQuery, setSearchQuery] = useState("");
-  const [calculatorCommodity, setCalculatorCommodity] = useState<MandiPriceRate>(
-    mandiRates[0]
-  );
+  // Rates load from the server after the page opens, so track the chosen one by id.
+  const [calculatorId, setCalculatorId] = useState<string | null>(null);
+  const calculatorCommodity: MandiPriceRate | undefined =
+    mandiRates.find((r) => r.id === calculatorId) ?? mandiRates[0];
+  const setCalculatorCommodity = (rate: MandiPriceRate) => setCalculatorId(rate.id);
   const [calcQuantityQuintals, setCalcQuantityQuintals] = useState<number>(50);
 
   const speechLang = (() => {
@@ -32,6 +35,10 @@ export const PriceRateBoard: React.FC = () => {
       case "mr": return "mr-IN";
       case "gu": return "gu-IN";
       case "ta": return "ta-IN";
+      case "kn": return "kn-IN";
+      case "ml": return "ml-IN";
+      case "bn": return "bn-IN";
+      case "or": return "or-IN";
       default: return "en-IN";
     }
   })();
@@ -47,7 +54,7 @@ export const PriceRateBoard: React.FC = () => {
   });
 
   const estimatedValue = Math.round(
-    calcQuantityQuintals * calculatorCommodity.todayPrice
+    calcQuantityQuintals * (calculatorCommodity?.todayPrice ?? 0)
   );
 
   return (
@@ -58,17 +65,14 @@ export const PriceRateBoard: React.FC = () => {
           <div className="flex items-center gap-2">
             <span className="text-xl">📊</span>
             <h3 className="text-xl font-extrabold text-zinc-900 dark:text-zinc-50 tracking-tight">
-              Live Mandi Price Rates (दैनिक मंडी भाव)
+              Mandi Price Rates
             </h3>
             <SpeakerButton
-              text="Live Mandi Price Rates section. Check today's real-time prices for Rice, Wheat, Fruits, Seafood and Vegetables across major APMC markets."
+              text="Mandi price rates for rice, wheat, fruits, seafood and vegetables."
               lang={speechLang}
               size="sm"
             />
           </div>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-            Real-time APMC agricultural auction benchmark rates across major trade centers.
-          </p>
         </div>
 
         <div className="flex items-center gap-2 text-xs text-zinc-500">
@@ -224,25 +228,25 @@ export const PriceRateBoard: React.FC = () => {
             </h4>
           </div>
           <p className="text-xs text-emerald-800/80 dark:text-emerald-300">
-            Selected: <span className="font-bold">{calculatorCommodity.commodity}</span> at{" "}
-            <span className="font-bold">₹{calculatorCommodity.todayPrice}/Quintal</span> ({calculatorCommodity.marketName})
+            Selected: <span className="font-bold">{calculatorCommodity?.commodity ?? "—"}</span> at{" "}
+            <span className="font-bold">₹{calculatorCommodity?.todayPrice ?? 0}/Quintal</span> ({calculatorCommodity?.marketName ?? "—"})
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-1.5 bg-white dark:bg-zinc-800 px-3 py-1.5 rounded-xl border border-emerald-200 dark:border-zinc-700">
+        <div className="grid grid-cols-1 sm:flex sm:items-center gap-2.5 sm:gap-3">
+          <div className="flex items-center gap-1.5 bg-white dark:bg-zinc-800 px-3 h-11 rounded-xl border border-emerald-200 dark:border-zinc-700">
             <span className="text-xs font-bold text-zinc-500">Harvest:</span>
             <input
               type="number"
               min={1}
               value={calcQuantityQuintals}
               onChange={(e) => setCalcQuantityQuintals(Math.max(1, parseInt(e.target.value) || 0))}
-              className="w-16 text-center text-sm font-black bg-transparent text-zinc-900 dark:text-zinc-50 focus:outline-none"
+              className="flex-1 sm:flex-none w-16 min-w-0 text-center text-base font-black bg-transparent text-zinc-900 dark:text-zinc-50 focus:outline-none"
             />
             <span className="text-xs font-bold text-zinc-500">Quintals</span>
           </div>
 
-          <div className="bg-[#1E5E3A] text-white px-4 py-2 rounded-xl text-right">
+          <div className="bg-[#1E5E3A] text-white px-4 py-2 rounded-xl text-left sm:text-right">
             <div className="text-[10px] text-emerald-200 font-semibold uppercase tracking-wider">
               Estimated Value
             </div>
@@ -252,6 +256,7 @@ export const PriceRateBoard: React.FC = () => {
           </div>
         </div>
       </div>
+      <LiveMandiPrices />
     </div>
   );
 };

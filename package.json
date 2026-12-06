@@ -9,7 +9,9 @@
     "build:dev": "vite build --mode development",
     "lint": "eslint .",
     "preview": "vite preview",
-    "start": "node .output/server/index.mjs"
+    "start": "node .output/server/index.mjs",
+    "dev:farmer": "vite --mode farmer --port 8080",
+    "dev:admin": "vite --mode admin --port 8082"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.0",
@@ -46,6 +48,7 @@
     "cmdk": "^1.0.0",
     "date-fns": "^3.6.0",
     "embla-carousel-react": "^8.3.0",
+    "firebase": "^13.4.0",
     "input-otp": "^1.2.4",
     "jiti": "^2.7.0",
     "lucide-react": "^0.462.0",

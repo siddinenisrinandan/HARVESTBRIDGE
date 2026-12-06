@@ -83,9 +83,9 @@ export const SellGoodsModal: React.FC<SellGoodsModalProps> = ({
   const [grainQualityImage, setGrainQualityImage] = useState<string>("");
   const [isDetectingLocation, setIsDetectingLocation] = useState(false);
   const [farmLocation, setFarmLocation] = useState<string>(
-    currentUser?.farmerDetails
-      ? `${currentUser.farmerDetails.village}, ${currentUser.farmerDetails.district}, ${currentUser.farmerDetails.state}`
-      : "Gowripura Village, Maddur Taluk, Mandya, Karnataka"
+    [currentUser?.farmerDetails?.village, currentUser?.farmerDetails?.district, currentUser?.farmerDetails?.state]
+      .filter(Boolean)
+      .join(", ")
   );
   const [gpsCoords, setGpsCoords] = useState<string>("12.5226° N, 76.8976° E");
   const [notes, setNotes] = useState<string>(
@@ -101,6 +101,10 @@ export const SellGoodsModal: React.FC<SellGoodsModalProps> = ({
       case "mr": return "mr-IN";
       case "gu": return "gu-IN";
       case "ta": return "ta-IN";
+      case "kn": return "kn-IN";
+      case "ml": return "ml-IN";
+      case "bn": return "bn-IN";
+      case "or": return "or-IN";
       default: return "en-IN";
     }
   })();
@@ -247,7 +251,7 @@ export const SellGoodsModal: React.FC<SellGoodsModalProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [agentCommand?.seq, isOpen]);
 
-  const submitListing = () => {
+  const submitListing = async () => {
     if (bagCount <= 0) {
       toast.error("Please enter a valid bag count");
       return;
@@ -258,11 +262,13 @@ export const SellGoodsModal: React.FC<SellGoodsModalProps> = ({
       return;
     }
 
-    const newListing = addListing({
-      farmerName: currentUser?.farmerDetails?.name || currentUser?.name || "Sreenandan S",
-      farmerPhone: currentUser?.farmerDetails?.phone || currentUser?.phone || "+91 98450 12345",
+    let newListing: GoodsListing;
+    try {
+    newListing = await addListing({
+      farmerName: currentUser?.farmerDetails?.name || currentUser?.name || "",
+      farmerPhone: currentUser?.farmerDetails?.phone || currentUser?.phone || "",
       farmerLocation: farmLocation,
-      farmerDistrict: currentUser?.farmerDetails?.district || "Mandya, Karnataka",
+      farmerDistrict: currentUser?.farmerDetails?.district || "",
       category: selectedProduct.category,
       cropName: selectedProduct.name,
       variety: selectedProduct.variety,
@@ -280,6 +286,10 @@ export const SellGoodsModal: React.FC<SellGoodsModalProps> = ({
       smsAlertEnabled: true,
       notes,
     });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not save the listing.");
+      return;
+    }
 
     toast.success("Harvest listed successfully! Live under Buyer Quests.", {
       description: "SMS notification alert active: You will receive an SMS as soon as a buyer places an order.",
@@ -298,7 +308,7 @@ export const SellGoodsModal: React.FC<SellGoodsModalProps> = ({
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="max-w-4xl max-h-[92vh] overflow-y-auto bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 rounded-3xl p-5 sm:p-7 shadow-2xl">
+      <DialogContent className="w-[calc(100vw-1rem)] max-h-[94dvh] overflow-y-auto [&>*]:min-w-0 max-w-4xl bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 rounded-3xl p-4 sm:p-7 shadow-2xl">
         <DialogHeader className="border-b border-zinc-100 dark:border-zinc-800 pb-4">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
@@ -314,14 +324,8 @@ export const SellGoodsModal: React.FC<SellGoodsModalProps> = ({
                     size="sm"
                   />
                 </DialogTitle>
-                <DialogDescription className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                  Direct farm-to-buyer listing with verified location and instant SMS alerts on buyer orders.
-                </DialogDescription>
+                <DialogDescription className="sr-only">List your harvest so buyers can see it.</DialogDescription>
               </div>
-            </div>
-            <div className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-[11px] font-bold text-emerald-800 dark:text-emerald-300">
-              <ShieldCheck className="w-3.5 h-3.5" />
-              <span>Direct Mandi Quest</span>
             </div>
           </div>
         </DialogHeader>
@@ -363,6 +367,8 @@ export const SellGoodsModal: React.FC<SellGoodsModalProps> = ({
                     { id: "seafood", label: "🦐 Seafood" },
                     { id: "vegetables", label: "🍅 Vegetables" },
                     { id: "pulses", label: "🌱 Pulses" },
+                    { id: "spices", label: "🌶️ Spices" },
+                    { id: "cereals", label: "🌽 Cereals & Millets" },
                   ] as const
                 ).map((cat) => (
                   <button
@@ -554,7 +560,7 @@ export const SellGoodsModal: React.FC<SellGoodsModalProps> = ({
                 3
               </span>
               <label className="text-sm font-bold text-zinc-800 dark:text-zinc-200">
-                Upload Bag Image (Camera Option) & Farm Location
+                Photo & Farm Location
               </label>
               <SpeakerButton
                 text="Step 3: Upload photos of your packed bags using camera or file upload. Your farm location and GPS coordinates will be verified."
@@ -664,9 +670,6 @@ export const SellGoodsModal: React.FC<SellGoodsModalProps> = ({
                       <div>
                         <p className="font-bold text-emerald-900 dark:text-emerald-200">
                           {gpsCoords}
-                        </p>
-                        <p className="text-[10px] text-emerald-700 dark:text-emerald-400">
-                          Buyers see exact transport distance & road route.
                         </p>
                       </div>
                     </div>
@@ -793,9 +796,6 @@ export const SellGoodsModal: React.FC<SellGoodsModalProps> = ({
                 <div className="text-xl font-black text-amber-950 dark:text-amber-200">
                   ₹ {totalExpectedAmount.toLocaleString("en-IN")}
                 </div>
-                <p className="text-[10px] text-amber-800/80 dark:text-amber-400">
-                  Direct bank transfer / UPI upon buyer confirmation.
-                </p>
               </div>
             </div>
 
@@ -814,35 +814,24 @@ export const SellGoodsModal: React.FC<SellGoodsModalProps> = ({
             </div>
           </div>
 
-          {/* ================= BUYER QUEST & SMS NOTICE ================= */}
-          <div className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex items-start gap-3">
-            <MessageSquare className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-            <div className="text-xs text-emerald-900 dark:text-emerald-200 leading-relaxed">
-              <span className="font-bold">Live Buyer Quest & Instant SMS System: </span>
-              Once uploaded, your goods will appear directly on the Buyer Marketplace Quest board.
-              Whenever any verified wholesale buyer places an order or submits a purchase offer,
-              you will receive an <span className="font-bold underline">instant SMS alert</span> on your
-              registered mobile (+91 {currentUser?.phone?.replace(/\D/g, "").slice(-10) || "9845012345"}).
-            </div>
-          </div>
-
           {/* ================= SUBMISSION BUTTONS ================= */}
-          <div className="pt-2 flex items-center justify-end gap-3 border-t border-zinc-100 dark:border-zinc-800">
+          {/* Phones: stacked, full-width, pinned to the bottom of the sheet so "Publish" is always reachable */}
+          <div className="sticky bottom-0 -mx-4 sm:mx-0 px-4 sm:px-0 py-3 sm:py-0 sm:pt-2 bg-white/95 dark:bg-zinc-900/95 backdrop-blur-sm flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 sm:gap-3 border-t border-zinc-100 dark:border-zinc-800">
             <Button
               type="button"
               variant="outline"
               onClick={onClose}
-              className="rounded-xl px-5 h-11 text-xs font-bold"
+              className="w-full sm:w-auto rounded-xl px-5 h-11 text-sm font-bold"
             >
               Cancel
             </Button>
 
             <Button
               type="submit"
-              className="rounded-xl px-6 h-11 bg-[#1E5E3A] hover:bg-[#164c2d] text-white font-extrabold text-sm shadow-md flex items-center gap-2"
+              className="w-full sm:w-auto rounded-xl px-6 h-12 sm:h-11 bg-[#1E5E3A] hover:bg-[#164c2d] text-white font-extrabold text-sm shadow-md flex items-center justify-center gap-2"
             >
               <Upload className="w-4 h-4" />
-              <span>Send & Publish to Buyer Quest</span>
+              <span>Publish Listing</span>
             </Button>
           </div>
         </form>

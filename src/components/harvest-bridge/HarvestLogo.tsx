@@ -10,7 +10,7 @@ export const HarvestLogo: React.FC<HarvestLogoProps> = ({
   variant = "hero",
 }) => {
   return (
-    <div className={`flex items-center gap-2.5 select-none ${className}`}>
+    <div translate="no" className={`flex items-center gap-2.5 select-none ${className}`}>
       {/* Stylized wheat stalks / sprout SVG */}
       <div className="relative flex items-center justify-center w-8 h-8 rounded-lg bg-emerald-700/40 p-1 border border-emerald-400/30 shadow-inner">
         <svg
@@ -67,7 +67,7 @@ export const HarvestLogo: React.FC<HarvestLogoProps> = ({
         </svg>
       </div>
 
-      <div className="font-sans font-extrabold text-2xl tracking-tight">
+      <div className="font-sans font-extrabold text-lg sm:text-2xl tracking-tight whitespace-nowrap">
         <span
           className={
             variant === "hero"

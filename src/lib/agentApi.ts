@@ -4,7 +4,8 @@
  */
 export const AGENT_API_URL: string =
   (import.meta.env.VITE_AGENT_API_URL as string | undefined)?.replace(/\/$/, "") ||
-  "http://localhost:5000";
+  // same computer name the site was opened with (localhost, 127.0.0.1, …), port 5000
+  `${window.location.protocol}//${window.location.hostname}:5000`;
 
 export type QualityGrade =
   | "Grade A - Export / Premium"
@@ -31,6 +32,8 @@ export type AgentAction =
 
 export interface AgentContext {
   screen: "dashboard" | "sell_form";
+  /** language chosen in the page's language picker; the agent replies only in this or English */
+  uiLanguage?: string;
   role: "farmer" | "buyer";
   userName?: string;
   form?: SellFormFields & { productName?: string };
@@ -42,6 +45,8 @@ export interface AgentResult {
   transcript: string;
   language: string;
   reply: string;
+  /** The reply in Latin letters as pronounced, for English-only voices */
+  replyRoman: string;
   actions: AgentAction[];
 }
 
@@ -61,7 +66,18 @@ async function post<T>(path: string, body: unknown): Promise<T> {
   return data as T;
 }
 
+let healthCache: Promise<{ tts?: string }> | null = null;
+
 export const agentApi = {
+  /** Cached: is Gemini voice available ("gemini") or must the browser speak ("browser")? */
+  health: () =>
+    (healthCache ??= fetch(`${AGENT_API_URL}/api/health`)
+      .then((r) => r.json())
+      .catch(() => {
+        healthCache = null;
+        return {};
+      })),
+
   chat: (body: {
     sessionId: string;
     message?: string;

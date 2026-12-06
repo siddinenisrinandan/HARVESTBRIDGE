@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { Search, MapPin, PackageOpen, Send, CheckCircle2, X } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/context/AuthContext";
@@ -31,26 +31,21 @@ const CATEGORIES: { id: CropCategory | "all"; label: string }[] = [
   { id: "vegetables", label: "🍅 Vegetables" },
   { id: "pulses", label: "🌱 Pulses" },
   { id: "spices", label: "🌶️ Spices" },
+  { id: "cereals", label: "🌽 Cereals & Millets" },
   { id: "seafood", label: "🦐 Seafood" },
 ];
 
 type SortKey = "newest" | "price_low" | "price_high" | "quantity";
 
-interface SentOffer {
-  id: string;
-  listingId: string;
-  cropName: string;
-  farmerName: string;
-  tonnes: number;
-  pricePerQuintal: number;
-  sentAt: string;
-}
-
-const OFFERS_KEY = "harvestbridge_buyer_offers_v1";
 const inr = (n: number) => "₹" + Math.round(n).toLocaleString("en-IN");
 
 export const BuyerMarketplace: React.FC = () => {
-  const { listings, platformUsers } = useAuth();
+  const { listings, platformUsers, offers: allOffers, sendOffer, dataStatus, currentUser } = useAuth();
+  // only this buyer's own offers
+  const offers = useMemo(
+    () => allOffers.filter((o) => !!currentUser?.uid && o.buyerUid === currentUser.uid),
+    [allOffers, currentUser?.uid]
+  );
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState<CropCategory | "all">("all");
   const [sort, setSort] = useState<SortKey>("newest");
@@ -58,21 +53,6 @@ export const BuyerMarketplace: React.FC = () => {
   const [offerFor, setOfferFor] = useState<GoodsListing | null>(null);
   const [tonnes, setTonnes] = useState(1);
   const [price, setPrice] = useState(0);
-
-  const [offers, setOffers] = useState<SentOffer[]>(() => {
-    try {
-      return JSON.parse(localStorage.getItem(OFFERS_KEY) || "[]");
-    } catch {
-      return [];
-    }
-  });
-  useEffect(() => {
-    try {
-      localStorage.setItem(OFFERS_KEY, JSON.stringify(offers));
-    } catch {
-      // ignore
-    }
-  }, [offers]);
 
   // Buyers only see lots that are still for sale, from farmers who are not suspended.
   const available = useMemo(() => {
@@ -122,7 +102,7 @@ export const BuyerMarketplace: React.FC = () => {
     ? ((price - offerFor.expectedPricePerQuintal) / offerFor.expectedPricePerQuintal) * 100
     : 0;
 
-  const submitOffer = (e: React.FormEvent) => {
+  const submitOffer = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!offerFor) return;
     if (tonnes <= 0 || tonnes > offerFor.totalTonnes) {
@@ -133,20 +113,20 @@ export const BuyerMarketplace: React.FC = () => {
       toast.error("Enter a price greater than zero.");
       return;
     }
-    setOffers((prev) => [
-      {
-        id: `offer-${Date.now()}`,
+    try {
+      await sendOffer({
         listingId: offerFor.id,
         cropName: offerFor.cropName,
         farmerName: offerFor.farmerName,
         tonnes,
         pricePerQuintal: price,
-        sentAt: new Date().toISOString(),
-      },
-      ...prev,
-    ]);
+      });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not send the offer.");
+      return;
+    }
     toast.success("Offer sent", {
-      description: `${offerFor.farmerName} will get an SMS with your offer and contact details.`,
+      description: `${offerFor.farmerName} will see your offer on their dashboard. You'll see here when they accept.`,
     });
     setOfferFor(null);
   };
@@ -160,7 +140,7 @@ export const BuyerMarketplace: React.FC = () => {
             Buy direct from farmers
           </h1>
           <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-1">
-            {available.length} harvest lots available today. Pick one and make an offer.
+            {dataStatus === "loading" ? "Loading…" : `${available.length} lots available`}
           </p>
         </div>
 
@@ -216,7 +196,25 @@ export const BuyerMarketplace: React.FC = () => {
       </div>
 
       {/* Listings */}
-      {shown.length === 0 ? (
+      {dataStatus === "loading" ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4" aria-busy="true" aria-label="Loading harvest lots">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="rounded-3xl border border-zinc-200 dark:border-zinc-800 overflow-hidden animate-pulse">
+              <div className="h-40 bg-zinc-200 dark:bg-zinc-800" />
+              <div className="p-4 space-y-2">
+                <div className="h-4 w-2/3 rounded bg-zinc-200 dark:bg-zinc-800" />
+                <div className="h-6 w-1/2 rounded bg-zinc-200 dark:bg-zinc-800" />
+                <div className="h-11 rounded-2xl bg-zinc-200 dark:bg-zinc-800" />
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : dataStatus === "error" ? (
+        <div className="rounded-3xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/30 py-10 px-4 text-center space-y-2">
+          <p className="font-bold text-red-800 dark:text-red-200">Can't reach the HarvestBridge server</p>
+          <p className="text-sm text-red-700/80 dark:text-red-300/80">Check your internet connection. The page retries automatically.</p>
+        </div>
+      ) : shown.length === 0 ? (
         <div className="rounded-3xl border border-dashed border-zinc-300 dark:border-zinc-700 py-16 text-center space-y-2">
           <PackageOpen className="w-10 h-10 mx-auto text-zinc-300" />
           <p className="font-bold text-zinc-700 dark:text-zinc-200">No harvest matches your search</p>
@@ -305,13 +303,6 @@ export const BuyerMarketplace: React.FC = () => {
         <section className="rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-5">
           <div className="flex items-center justify-between mb-3">
             <h2 className="font-extrabold text-zinc-900 dark:text-zinc-50">My offers ({offers.length})</h2>
-            <button
-              type="button"
-              onClick={() => setOffers([])}
-              className="text-xs font-semibold text-zinc-400 hover:text-red-600"
-            >
-              Clear
-            </button>
           </div>
           <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
             {offers.slice(0, 5).map((o) => (
@@ -321,10 +312,26 @@ export const BuyerMarketplace: React.FC = () => {
                   <p className="text-xs text-zinc-500">
                     {o.tonnes} t at {inr(o.pricePerQuintal)}/qtl · {o.farmerName}
                   </p>
+                  {o.status === "accepted" && listings.find((l) => l.id === o.listingId)?.farmerPhone && (
+                    <a
+                      href={`tel:${listings.find((l) => l.id === o.listingId)?.farmerPhone.replace(/\s/g, "")}`}
+                      className="inline-flex items-center gap-1 mt-1 text-xs font-bold text-[#1E5E3A] dark:text-emerald-400 underline underline-offset-2"
+                    >
+                      Call farmer {listings.find((l) => l.id === o.listingId)?.farmerPhone}
+                    </a>
+                  )}
                 </div>
                 <div className="text-right shrink-0">
                   <p className="font-black text-zinc-900 dark:text-zinc-50">{inr(o.tonnes * 10 * o.pricePerQuintal)}</p>
-                  <p className="text-[11px] font-bold text-amber-600">Awaiting farmer</p>
+                  {o.status === "accepted" ? (
+                    <p className="text-[11px] font-black text-emerald-600 flex items-center justify-end gap-1">
+                      <CheckCircle2 className="w-3.5 h-3.5" /> Accepted
+                    </p>
+                  ) : o.status === "rejected" ? (
+                    <p className="text-[11px] font-bold text-zinc-400">Not accepted</p>
+                  ) : (
+                    <p className="text-[11px] font-bold text-amber-600">Awaiting farmer</p>
+                  )}
                 </div>
               </li>
             ))}
@@ -336,7 +343,7 @@ export const BuyerMarketplace: React.FC = () => {
 
       {/* Offer dialog */}
       <Dialog open={!!offerFor} onOpenChange={(o) => !o && setOfferFor(null)}>
-        <DialogContent className="max-w-sm rounded-3xl">
+        <DialogContent className="w-[calc(100vw-1.5rem)] max-h-[90dvh] overflow-y-auto [&>*]:min-w-0 max-w-sm rounded-3xl p-5 sm:p-6">
           {offerFor && (
             <form onSubmit={submitOffer} className="space-y-4">
               <DialogHeader>

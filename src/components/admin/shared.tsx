@@ -22,6 +22,7 @@ export const CROP_CATEGORIES: CropCategory[] = [
   "seafood",
   "vegetables",
   "pulses",
+  "cereals",
   "spices",
 ];
 
@@ -72,7 +73,7 @@ export const ConfirmDelete: React.FC<ConfirmDeleteProps> = ({
 }) => (
   <AlertDialog>
     <AlertDialogTrigger asChild>{children}</AlertDialogTrigger>
-    <AlertDialogContent className="rounded-2xl">
+    <AlertDialogContent className="w-[calc(100vw-1.5rem)] max-h-[90dvh] overflow-y-auto [&>*]:min-w-0 rounded-2xl max-w-md p-5 sm:p-6">
       <AlertDialogHeader>
         <AlertDialogTitle>{title}</AlertDialogTitle>
         <AlertDialogDescription>{description}</AlertDialogDescription>

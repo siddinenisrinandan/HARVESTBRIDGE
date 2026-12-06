@@ -34,12 +34,33 @@ const getSessionId = () => {
   }
 };
 
+/** Browsers load voices asynchronously; wait briefly for the list. */
+const loadVoices = (): Promise<SpeechSynthesisVoice[]> =>
+  new Promise((resolve) => {
+    const now = window.speechSynthesis.getVoices();
+    if (now.length) return resolve(now);
+    const done = () => resolve(window.speechSynthesis.getVoices());
+    window.speechSynthesis.addEventListener("voiceschanged", done, { once: true });
+    window.setTimeout(done, 1200);
+  });
+
+// Known female voices (Windows, Edge "Natural" online voices, Chrome Google voices).
+const FEMALE_VOICE = /heera|swara|shruti|pallavi|sapna|neerja|aarohi|ananya|kavya|dhwani|vani|sobhana|kalpana|tanishaa|zira|aria|jenny|google|female/i;
+
+/** Prefer: exact language → natural/online quality → female voice. */
+const pickBestVoice = (candidates: SpeechSynthesisVoice[], code: string) => {
+  const score = (v: SpeechSynthesisVoice) =>
+    (v.lang.toLowerCase().replace("_", "-") === code ? 4 : 0) +
+    (/natural|online|neural/i.test(v.name) ? 2 : 0) +
+    (FEMALE_VOICE.test(v.name) ? 3 : 0);
+  return [...candidates].sort((a, b) => score(b) - score(a))[0];
+};
+
 // Shared across both variants so the conversation continues when the form opens.
 let sharedHistory: ChatTurn[] = [];
-let geminiTtsUnavailable = false;
 
 export const KrishiAgent: React.FC<KrishiAgentProps> = ({ variant, screen, getForm, onActions, onClose }) => {
-  const { role, currentUser, mandiRates } = useAuth();
+  const { role, currentUser, mandiRates, language } = useAuth();
   const [turns, setTurns] = useState<ChatTurn[]>(sharedHistory);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -68,11 +89,13 @@ export const KrishiAgent: React.FC<KrishiAgentProps> = ({ variant, screen, getFo
     setTurns(sharedHistory);
   };
 
-  const speak = async (text: string, lang: string) => {
+  const speak = async (text: string, roman: string, lang: string) => {
     if (!voiceOn || !text) return;
     audioRef.current?.pause();
     window.speechSynthesis?.cancel();
-    if (!geminiTtsUnavailable) {
+
+    // 1) Gemini voice, if the backend has a TTS model
+    if (["gemini", "sarvam"].includes((await agentApi.health()).tts ?? "")) {
       try {
         const { audioBase64, mimeType } = await agentApi.speak(text, lang);
         const audio = new Audio(`data:${mimeType};base64,${audioBase64}`);
@@ -80,19 +103,33 @@ export const KrishiAgent: React.FC<KrishiAgentProps> = ({ variant, screen, getFo
         await audio.play();
         return;
       } catch {
-        geminiTtsUnavailable = true; // fall back to the browser voice from now on
+        // this reply only falls back to the browser voice; the next reply tries the server again
       }
     }
-    if ("speechSynthesis" in window) {
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = lang || "en-IN";
-      u.rate = 0.95;
-      window.speechSynthesis.speak(u);
-    }
+
+    // 2) Browser voice: a real voice for the language if installed,
+    //    otherwise an Indian-English voice reading the romanized reply.
+    if (!("speechSynthesis" in window)) return;
+    const voices = await loadVoices();
+    const code = (lang || "en-IN").toLowerCase();
+    const base = code.split("-")[0];
+    const native = pickBestVoice(voices.filter((v) => v.lang.toLowerCase().split(/[-_]/)[0] === base), code);
+    const englishIndian =
+      pickBestVoice(voices.filter((v) => v.lang.toLowerCase().replace("_", "-") === "en-in"), "en-in") ||
+      pickBestVoice(voices.filter((v) => v.lang.toLowerCase().startsWith("en")), "en-in");
+
+    const useNative = Boolean(native) || base === "en";
+    const u = new SpeechSynthesisUtterance(useNative ? text : roman || text);
+    const voice = useNative ? native ?? englishIndian : englishIndian;
+    if (voice) u.voice = voice;
+    u.lang = voice?.lang || (useNative ? code : "en-IN");
+    u.rate = 0.92;
+    window.speechSynthesis.speak(u);
   };
 
   const buildContext = (): AgentContext => ({
     screen,
+    uiLanguage: language,
     role,
     userName: currentUser?.name,
     form: getForm?.(),
@@ -128,7 +165,7 @@ export const KrishiAgent: React.FC<KrishiAgentProps> = ({ variant, screen, getFo
       if (!payload.message) pushTurns({ role: "user", text: result.transcript || "🎤" });
       if (result.reply) pushTurns({ role: "assistant", text: result.reply });
       if (result.actions.length) onActions(result.actions);
-      speak(result.reply, result.language);
+      speak(result.reply, result.replyRoman, result.language);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong");
     } finally {
@@ -231,7 +268,7 @@ export const KrishiAgent: React.FC<KrishiAgentProps> = ({ variant, screen, getFo
       <div className="rounded-2xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/70 dark:bg-emerald-950/30 p-3 space-y-2">
         <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-900 dark:text-emerald-200">
           <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-          Fill this form by voice — e.g. “100 bags of Sona Masoori, 3400 rupees” in your language
+          Speak or type to fill this form
         </div>
         {inputRow}
         {(error || lastReply) && (
@@ -244,7 +281,7 @@ export const KrishiAgent: React.FC<KrishiAgentProps> = ({ variant, screen, getFo
   }
 
   return (
-    <div className="fixed bottom-4 right-4 left-4 sm:left-auto z-50 sm:w-[400px] max-h-[75vh] flex flex-col bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-2xl overflow-hidden">
+    <div className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] md:bottom-4 right-3 left-3 sm:left-auto sm:right-4 z-50 sm:w-[400px] max-h-[70dvh] md:max-h-[75vh] flex flex-col bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-2xl overflow-hidden">
       <div className="flex items-center justify-between px-4 py-3 bg-[#1E5E3A] text-white">
         <div className="flex items-center gap-2">
           <Sparkles className="w-4 h-4 text-amber-300" />
@@ -274,7 +311,7 @@ export const KrishiAgent: React.FC<KrishiAgentProps> = ({ variant, screen, getFo
         </div>
       </div>
 
-      <div ref={listRef} className="flex-1 overflow-y-auto p-4 space-y-2.5 min-h-[180px]">
+      <div ref={listRef} translate="no" className="flex-1 overflow-y-auto p-4 space-y-2.5 min-h-[180px]">
         {turns.length === 0 && (
           <div className="text-center text-xs text-zinc-500 py-6 space-y-2">
             <p className="font-bold text-zinc-700 dark:text-zinc-200 text-sm">Namaste! How can I help?</p>

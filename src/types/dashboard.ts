@@ -5,7 +5,8 @@ export type CropCategory =
   | 'seafood'
   | 'vegetables'
   | 'pulses'
-  | 'spices';
+  | 'spices'
+  | 'cereals';
 
 export interface CropProductOption {
   id: string;
@@ -20,6 +21,8 @@ export interface CropProductOption {
 
 export interface GoodsListing {
   id: string;
+  /** Google account id of the farmer who listed it (set by the server) */
+  farmerUid?: string;
   farmerName: string;
   farmerPhone: string;
   farmerLocation: string;
